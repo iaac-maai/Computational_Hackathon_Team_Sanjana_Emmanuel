@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- net48 loads in both Rhino 7 and Rhino 8 (Windows) -->
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>StreamTracer</AssemblyName>
+    <RootNamespace>StreamTracer</RootNamespace>
+    <Version>0.1.0</Version>
+    <!-- Grasshopper plugins are .dll files renamed to .gha -->
+    <TargetExt>.gha</TargetExt>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Compile against Grasshopper; Rhino supplies the real DLLs at runtime -->
+    <PackageReference Include="Grasshopper" Version="8.36.26296.17001" ExcludeAssets="runtime" />
+    <!-- Lets the .NET SDK build net48 without Visual Studio installed -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+</Project>
