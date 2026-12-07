@@ -1,3 +1,4 @@
+using System.Windows.Forms;
 using Grasshopper;
 using Grasshopper.GUI.Canvas;
 using Grasshopper.Kernel;
@@ -26,6 +27,15 @@ namespace StreamTracer
             if (_hooked || canvas == null) return;
             _hooked = true;
             Renderer.Attach(canvas);
+
+            // F7 cycles the depth limit: All -> 1 -> 2 -> 3 -> All
+            canvas.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.F7) return;
+                int depth = TraceEngine.CycleDepth();
+                Rhino.RhinoApp.WriteLine("Stream Tracer depth: " + TraceEngine.DepthLabel(depth));
+                canvas.Refresh();
+            };
         }
     }
 }
