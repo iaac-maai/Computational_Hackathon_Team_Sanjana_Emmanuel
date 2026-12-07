@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using Grasshopper.GUI.Canvas;
 using Grasshopper.Kernel;
@@ -14,9 +15,16 @@ namespace StreamTracer
 
         private TraceResult _current = new TraceResult();
 
-        private static readonly Color UpColor = Color.FromArgb(0, 140, 255);   // blue
-        private static readonly Color DownColor = Color.FromArgb(255, 140, 0); // orange
-        private const int FadeAlpha = 170;                                      // 0 = no fade, 255 = invisible
+        // Visual settings: change these values to update the palette.
+        private static readonly Color UpColor = Color.FromArgb(0, 91, 120);
+        private static readonly Color DownColor = Color.FromArgb(66, 22, 94);
+        private static readonly Color SelectedColor = Color.FromArgb(198, 255, 52);
+        private static readonly Color GlowColor = Color.FromArgb(198, 255, 52);
+        private const int FadeAlpha = 179;
+        private const float WireWidth = 5f;
+        private const float OutlineWidth = 2.5f;
+        private const float CornerRadius = 5f;
+        private static bool DarkCanvas => GH_Skin.canvas_back.GetBrightness() < 0.4f;
 
         public void Attach(GH_Canvas canvas)
         {
@@ -44,8 +52,9 @@ namespace StreamTracer
             using (var fade = new SolidBrush(Color.FromArgb(FadeAlpha, GH_Skin.canvas_back)))
                 g.FillRectangle(fade, sender.Viewport.VisibleRegion);
 
-            using (var upPen = new Pen(UpColor, 3f))
-            using (var downPen = new Pen(DownColor, 3f))
+            using (var upPen = new Pen(UpColor, WireWidth))
+            using (var downPen = new Pen(DownColor, WireWidth))
+            using (var contrastPen = new Pen(Color.FromArgb(185, 185, 185), WireWidth + 2f))
             {
                 foreach (var w in _current.Wires)
                 {
@@ -58,8 +67,11 @@ namespace StreamTracer
                         GH_WireDirection.left);
                     if (path == null) continue;
 
-                    g.DrawPath(w.IsUpstream ? upPen : downPen, path);
-                    path.Dispose();
+                    using (path)
+                    {
+                        if (DarkCanvas && w.IsUpstream) g.DrawPath(contrastPen, path);
+                        g.DrawPath(w.IsUpstream ? upPen : downPen, path);
+                    }
                 }
             }
         }
@@ -75,8 +87,12 @@ namespace StreamTracer
             RectangleF? labelAnchor = null;
 
             using (var fade = new SolidBrush(Color.FromArgb(FadeAlpha, GH_Skin.canvas_back)))
-            using (var upPen = new Pen(UpColor, 2.5f))
-            using (var downPen = new Pen(DownColor, 2.5f))
+            using (var upPen = new Pen(UpColor, OutlineWidth))
+            using (var downPen = new Pen(DownColor, OutlineWidth))
+            using (var selectedPen = new Pen(SelectedColor, 3f))
+            using (var contrastPen = new Pen(Color.FromArgb(185, 185, 185), OutlineWidth + 2f))
+            using (var glowOuter = new Pen(Color.FromArgb(35, GlowColor), 12f))
+            using (var glowInner = new Pen(Color.FromArgb(85, GlowColor), 7f))
             {
                 foreach (var obj in doc.Objects)
                 {
@@ -89,10 +105,17 @@ namespace StreamTracer
                     if (_current.Selected.Contains(id))
                     {
                         if (labelAnchor == null) labelAnchor = rect;
-                        continue; // Grasshopper already highlights the selection
+                        Outline(g, rect, glowOuter);
+                        Outline(g, rect, glowInner);
+                        Outline(g, rect, selectedPen);
+                        continue;
                     }
 
-                    if (_current.Upstream.Contains(id)) Outline(g, rect, upPen);
+                    if (_current.Upstream.Contains(id))
+                    {
+                        if (DarkCanvas) Outline(g, rect, contrastPen);
+                        Outline(g, rect, upPen);
+                    }
                     else if (_current.Downstream.Contains(id)) Outline(g, rect, downPen);
                     else g.FillRectangle(fade, rect);
                 }
@@ -103,7 +126,18 @@ namespace StreamTracer
 
         private static void Outline(Graphics g, RectangleF r, Pen pen)
         {
-            g.DrawRectangle(pen, r.X - 3, r.Y - 3, r.Width + 6, r.Height + 6);
+            r.Inflate(3f, 3f);
+            float d = System.Math.Min(CornerRadius * 2f, System.Math.Min(r.Width, r.Height));
+            if (d <= 0f) return;
+            using (var path = new GraphicsPath())
+            {
+                path.AddArc(r.Left, r.Top, d, d, 180, 90);
+                path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+                path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+                path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                g.DrawPath(pen, path);
+            }
         }
 
         private void DrawCounter(Graphics g, RectangleF anchor)
