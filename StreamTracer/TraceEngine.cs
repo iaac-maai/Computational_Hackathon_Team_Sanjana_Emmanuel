@@ -9,6 +9,9 @@ namespace StreamTracer
         public IGH_Param From;
         public IGH_Param To;
         public bool IsUpstream;
+
+        // Steps from the selection to the far end of this wire (1 = wire touches the selection).
+        public int Depth;
     }
 
     public sealed class TraceResult
@@ -18,67 +21,117 @@ namespace StreamTracer
         public readonly HashSet<Guid> Downstream = new HashSet<Guid>();
         public readonly List<Wire> Wires = new List<Wire>();
 
+        // How many steps each node is from the selection (1 = directly connected).
+        // A node can be both upstream and downstream (loops, several selected), so the two are kept apart.
+        public readonly Dictionary<Guid, int> UpstreamDepth = new Dictionary<Guid, int>();
+        public readonly Dictionary<Guid, int> DownstreamDepth = new Dictionary<Guid, int>();
+
+        // The depth limit used for this trace. 0 = no limit (All).
+        public int MaxDepth;
+
         public bool IsEmpty => Selected.Count == 0;
     }
 
     // Finds everything feeding into, and fed by, the selected objects.
     public static class TraceEngine
     {
-        public static TraceResult Trace(GH_Document doc)
+        // Depth levels the user can cycle through. 0 = All.
+        public static readonly int[] DepthSteps = { 0, 1, 2, 3 };
+
+        // Current depth limit used by Trace(doc). Changed with the F7 key (see StreamTracerLoader).
+        public static int MaxDepth = 0;
+
+        public static string DepthLabel(int maxDepth) => maxDepth <= 0 ? "All" : maxDepth.ToString();
+
+        // Moves MaxDepth to the next step: All -> 1 -> 2 -> 3 -> All
+        public static int CycleDepth()
         {
-            var result = new TraceResult();
+            int i = Array.IndexOf(DepthSteps, MaxDepth);
+            MaxDepth = DepthSteps[(i + 1) % DepthSteps.Length];
+            return MaxDepth;
+        }
+
+        public static TraceResult Trace(GH_Document doc) => Trace(doc, MaxDepth);
+
+        public static TraceResult Trace(GH_Document doc, int maxDepth)
+        {
+            var result = new TraceResult { MaxDepth = Math.Max(0, maxDepth) };
             if (doc == null) return result;
 
-            var starts = new List<IGH_DocumentObject>();
-            foreach (var obj in doc.SelectedObjects())
+            try
             {
-                // Only components and standalone params (sliders, panels, curve params...).
-                // Groups, scribbles etc. are ignored.
-                if (obj is IGH_Component || obj is IGH_Param)
+                var starts = new List<IGH_DocumentObject>();
+                foreach (var obj in doc.SelectedObjects())
                 {
-                    starts.Add(obj);
-                    result.Selected.Add(obj.InstanceGuid);
+                    // Components (clusters count as components) and standalone params
+                    // (sliders, panels, curve params...). Groups, scribbles etc. are ignored.
+                    if (obj is IGH_Component || obj is IGH_Param)
+                    {
+                        if (result.Selected.Add(obj.InstanceGuid))
+                            starts.Add(obj);
+                    }
                 }
-            }
-            if (starts.Count == 0) return result;
+                if (starts.Count == 0) return result;
 
-            Walk(starts, result, upstream: true);
-            Walk(starts, result, upstream: false);
+                Walk(starts, result, upstream: true);
+                Walk(starts, result, upstream: false);
+            }
+            catch (Exception)
+            {
+                // Never let a bad object break canvas painting: draw whatever we found so far.
+            }
             return result;
         }
 
-        // Breadth-first walk. The visited set stops loops from running forever.
+        // Breadth-first walk, one level at a time so each node gets its shortest distance.
+        // The visited set stops loops (cycles) from running forever.
         private static void Walk(List<IGH_DocumentObject> starts, TraceResult r, bool upstream)
         {
             var visited = upstream ? r.Upstream : r.Downstream;
+            var depths = upstream ? r.UpstreamDepth : r.DownstreamDepth;
             var seenWires = new HashSet<string>();
-            var queue = new Queue<IGH_DocumentObject>(starts);
+            int limit = r.MaxDepth;
 
-            while (queue.Count > 0)
+            var level = new List<IGH_DocumentObject>(starts);
+            int depth = 0;
+
+            while (level.Count > 0 && (limit <= 0 || depth < limit))
             {
-                var node = queue.Dequeue();
+                depth++;
+                var next = new List<IGH_DocumentObject>();
 
-                foreach (var param in upstream ? Inputs(node) : Outputs(node))
+                foreach (var node in level)
                 {
-                    var links = upstream ? param.Sources : param.Recipients;
-
-                    foreach (var other in links)
+                    foreach (var param in upstream ? Inputs(node) : Outputs(node))
                     {
-                        var from = upstream ? other : param;
-                        var to = upstream ? param : other;
+                        var links = upstream ? param.Sources : param.Recipients;
+                        if (links == null) continue;
 
-                        if (seenWires.Add(from.InstanceGuid + ">" + to.InstanceGuid))
-                            r.Wires.Add(new Wire { From = from, To = to, IsUpstream = upstream });
+                        foreach (var other in links)
+                        {
+                            if (other == null) continue;
 
-                        // The component (or standalone param) that owns the param on the other end
-                        var owner = other.Attributes?.GetTopLevel?.DocObject;
-                        if (owner == null) continue;
-                        if (r.Selected.Contains(owner.InstanceGuid)) continue;
+                            var from = upstream ? other : param;
+                            var to = upstream ? param : other;
 
-                        if (visited.Add(owner.InstanceGuid))
-                            queue.Enqueue(owner);
+                            if (seenWires.Add(from.InstanceGuid + ">" + to.InstanceGuid))
+                                r.Wires.Add(new Wire { From = from, To = to, IsUpstream = upstream, Depth = depth });
+
+                            // The component (or standalone param) that owns the param on the other end
+                            var owner = other.Attributes?.GetTopLevel?.DocObject;
+                            if (owner == null) continue;
+                            if (r.Selected.Contains(owner.InstanceGuid)) continue;
+
+                            if (visited.Add(owner.InstanceGuid))
+                            {
+                                depths[owner.InstanceGuid] = depth;
+                                next.Add(owner);
+                            }
+                        }
                     }
                 }
+
+                level = next;
             }
         }
 
