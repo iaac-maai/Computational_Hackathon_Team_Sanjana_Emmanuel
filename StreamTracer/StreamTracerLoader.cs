@@ -28,14 +28,35 @@ namespace StreamTracer
             _hooked = true;
             Renderer.Attach(canvas);
 
-            // F7 cycles the depth limit: All -> 1 -> 2 -> 3 -> All
+            // F6 direction, F7 depth, F9 select chain, F10 zoom to chain (F8 on/off lives in TraceRenderer)
             canvas.KeyDown += (s, e) =>
             {
-                if (e.KeyCode != Keys.F7) return;
-                int depth = TraceEngine.CycleDepth();
-                Rhino.RhinoApp.WriteLine("Stream Tracer depth: " + TraceEngine.DepthLabel(depth));
-                canvas.Refresh();
+                switch (e.KeyCode)
+                {
+                    case Keys.F6:
+                        var dir = TraceEngine.CycleDirection();
+                        Say("direction: " + TraceEngine.DirectionLabel(dir));
+                        canvas.Refresh();
+                        break;
+
+                    case Keys.F7:
+                        int depth = TraceEngine.CycleDepth();
+                        Say("depth: " + TraceEngine.DepthLabel(depth));
+                        canvas.Refresh();
+                        break;
+
+                    case Keys.F9:
+                        int n = ChainActions.SelectChain(canvas);
+                        Say(n > 0 ? $"selected {n} objects" : "nothing selected to trace");
+                        break;
+
+                    case Keys.F10:
+                        if (!ChainActions.ZoomToChain(canvas)) Say("nothing selected to zoom to");
+                        break;
+                }
             };
         }
+
+        private static void Say(string message) => Rhino.RhinoApp.WriteLine("Stream Tracer " + message);
     }
 }

@@ -29,7 +29,17 @@ namespace StreamTracer
         // The depth limit used for this trace. 0 = no limit (All).
         public int MaxDepth;
 
+        // Which directions were traced for this result.
+        public TraceDirection Direction = TraceDirection.Both;
+
         public bool IsEmpty => Selected.Count == 0;
+    }
+
+    public enum TraceDirection
+    {
+        Both,
+        UpstreamOnly,
+        DownstreamOnly
     }
 
     // Finds everything feeding into, and fed by, the selected objects.
@@ -51,11 +61,27 @@ namespace StreamTracer
             return MaxDepth;
         }
 
-        public static TraceResult Trace(GH_Document doc) => Trace(doc, MaxDepth);
+        // Current direction used by Trace(doc). Changed with the F6 key (see StreamTracerLoader).
+        public static TraceDirection Direction = TraceDirection.Both;
 
-        public static TraceResult Trace(GH_Document doc, int maxDepth)
+        public static string DirectionLabel(TraceDirection d) =>
+            d == TraceDirection.UpstreamOnly ? "Upstream only" :
+            d == TraceDirection.DownstreamOnly ? "Downstream only" : "Both";
+
+        // Moves Direction to the next mode: Both -> Upstream only -> Downstream only -> Both
+        public static TraceDirection CycleDirection()
         {
-            var result = new TraceResult { MaxDepth = Math.Max(0, maxDepth) };
+            Direction = (TraceDirection)(((int)Direction + 1) % 3);
+            return Direction;
+        }
+
+        public static TraceResult Trace(GH_Document doc) => Trace(doc, MaxDepth, Direction);
+
+        public static TraceResult Trace(GH_Document doc, int maxDepth) => Trace(doc, maxDepth, TraceDirection.Both);
+
+        public static TraceResult Trace(GH_Document doc, int maxDepth, TraceDirection direction)
+        {
+            var result = new TraceResult { MaxDepth = Math.Max(0, maxDepth), Direction = direction };
             if (doc == null) return result;
 
             try
@@ -73,8 +99,10 @@ namespace StreamTracer
                 }
                 if (starts.Count == 0) return result;
 
-                Walk(starts, result, upstream: true);
-                Walk(starts, result, upstream: false);
+                if (direction != TraceDirection.DownstreamOnly)
+                    Walk(starts, result, upstream: true);
+                if (direction != TraceDirection.UpstreamOnly)
+                    Walk(starts, result, upstream: false);
             }
             catch (Exception)
             {
