@@ -24,4 +24,9 @@
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Plugin icon, read by StreamTracerInfo.Icon -->
+    <EmbeddedResource Include="Resources\StreamTracer_24.png" LogicalName="StreamTracer.Icon24.png" />
+  </ItemGroup>
+
 </Project>
