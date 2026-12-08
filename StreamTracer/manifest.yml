@@ -1,12 +1,12 @@
 ---
 name: StreamTracer
-version: 0.1.0
+version: 0.1.1
 authors:
 - Sanjana
 - Emmanuel
 description: >
   Select any Grasshopper component: everything upstream lights up blue,
-  everything downstream orange, and the rest of the canvas fades.
+  everything downstream purple, and the rest of the canvas fades.
   Keys on the canvas: F8 on/off, F6 direction, F7 depth (All/1/2/3),
   F9 select the chain, F10 zoom to the chain.
 url: https://github.com/iaac-maai/Computational_Hackathon_Team_Sanjana_Emmanuel
