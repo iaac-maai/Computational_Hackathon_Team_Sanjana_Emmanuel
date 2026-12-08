@@ -10,10 +10,10 @@ namespace StreamTracer
         private static Bitmap _icon;
 
         public override string Name => "Stream Tracer";
-        public override string Version => "0.1.0";
+        public override string Version => "0.1.1";
         public override Bitmap Icon => _icon ?? (_icon = LoadIcon());
         public override string Description =>
-            "Select a component: everything upstream lights up blue, everything downstream orange, the rest fades. " +
+            "Select a component: everything upstream lights up blue, everything downstream purple, the rest fades. " +
             "F8 on/off, F6 direction, F7 depth, F9 select chain, F10 zoom to chain.";
         public override Guid Id => new Guid("f68eeb18-bd1e-4f51-8bd1-9e79a423b6e8");
         public override string AuthorName => "Sanjana & Emmanuel (IAAC MAAI)";

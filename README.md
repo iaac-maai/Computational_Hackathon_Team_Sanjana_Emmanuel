@@ -2,7 +2,7 @@
 
 ## Stream Tracer
 
-A Grasshopper plugin for Rhino 8. Select any component: everything upstream lights up blue, everything downstream orange, and the rest of the canvas fades.
+A Grasshopper plugin for Rhino 8. Select any component: everything upstream lights up blue, everything downstream purple, and the rest of the canvas fades.
 
 | Key | Action |
 | --- | --- |
