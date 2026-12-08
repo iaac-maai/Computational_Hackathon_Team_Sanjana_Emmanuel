@@ -1,55 +1,107 @@
-# Computational_Hackathon_Team_Sanjana_Emmanuel
+# Stream Tracer
 
-## Stream Tracer
+**See what feeds what in any Grasshopper definition, in one click.**
 
-A Grasshopper plugin for Rhino 8. Select any component: everything upstream lights up blue, everything downstream orange, and the rest of the canvas fades.
+Stream Tracer is a Grasshopper plugin for Rhino 8. Select any component and its whole chain lights up: everything feeding into it (upstream) in teal, everything it feeds (downstream) in purple, and the rest of the canvas fades back. It answers the two questions that slow down every large script: *"where does this come from?"* and *"what breaks if I change it?"*
+
+There's no component to place. Once it's installed, it works on every canvas.
+
+Built by Sanjana and Emmanuel at the IAAC MAAI Computational Hackathon 2026.
+
+---
+
+## Features
+
+- **Full upstream and downstream tracing:** follows the chain all the way to the first slider and the last output, however long the script is
+- **Fades everything else** so the chain stands out, including wires that are hidden or faint
+- **Counter badge** under the selection showing how many components are upstream and downstream
+- **Depth limit:** show the whole chain, or only the components 1, 2 or 3 steps away
+- **Direction modes:** both directions, upstream only, or downstream only
+- **Select chain** and **Zoom to chain** with one key each
+- **Works with multiple selections**, clusters, sliders, panels and other standalone parameters
+- **Safe on large files:** results are cached, so panning and zooming stay smooth (tested with about 1,200 components), and loops in the graph can't freeze it
+
+## Install
+
+1. In Rhino 8, type `_PackageManager`.
+2. Search for **StreamTracer** and click **Install**.
+3. Restart Rhino and open Grasshopper.
+
+## Use
+
+Click any component on the canvas. Click empty canvas to clear the trace.
 
 | Key | Action |
 | --- | --- |
-| F8 | Turn the tracer on / off |
-| F6 | Direction: Both → Upstream only → Downstream only |
-| F7 | Depth limit: All → 1 → 2 → 3 |
-| F9 | Select the whole chain |
-| F10 | Zoom to the chain |
+| `F8` | Turn the tracer on or off |
+| `F6` | Cycle direction: Both → Upstream only → Downstream only |
+| `F7` | Cycle depth limit: All → 1 → 2 → 3 |
+| `F9` | Select the whole traced chain |
+| `F10` | Zoom the canvas to fit the traced chain |
 
-On a Mac you may need `fn` + the F-key.
+- The keys only work when the Grasshopper canvas has focus, so click the canvas first.
+- On a Mac you may need to hold `fn` with the F-key.
+- F6, F7, F9 and F10 confirm what they did in Rhino's command line, and F8 shows an on/off badge in the corner of the canvas.
 
-### Build
+| Colour | Meaning |
+| --- | --- |
+| Lime glow | The selected component |
+| Teal | Upstream: everything that feeds into the selection |
+| Purple | Downstream: everything the selection feeds |
+| Faded | Not connected to the selection |
 
-Needs the [.NET SDK 8](https://dotnet.microsoft.com/download).
+The full user guide, how it works, and troubleshooting are in **[docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)**.
+
+## Build from source
+
+You need the [.NET SDK](https://dotnet.microsoft.com/download) (version 8 or later; 10 is recommended).
 
 ```bash
 cd StreamTracer
 dotnet build -c Release
 ```
 
-The plugin is written to `StreamTracer/bin/Release/net48/StreamTracer.gha`.
+This creates `StreamTracer/bin/Release/net48/StreamTracer.gha`.
 
-### Install for testing
+**Install your own build for testing.** In Grasshopper, go to *File → Special Folders → Components Folder*, copy `StreamTracer.gha` there, and restart Rhino. On Windows, close Rhino before copying, and tick **Unblock** in the file's *Properties* if that option appears. Uninstall the Package Manager version first so Grasshopper doesn't load two copies.
 
-In Grasshopper: File → Special Folders → Components Folder, copy `StreamTracer.gha` there and restart Rhino. On Windows, close Rhino before copying and tick "Unblock" in the file's Properties if it appears.
-
-### Package for the Rhino Package Manager
+**Package a release** for the Rhino Package Manager:
 
 ```bash
 mkdir -p dist
 cp StreamTracer/bin/Release/net48/StreamTracer.gha StreamTracer/manifest.yml dist/
 cp StreamTracer/Resources/StreamTracer_128.png dist/icon.png
 cd dist
+yak build
 ```
 
-Then run `yak build` inside `dist/` (on Windows: `"C:\Program Files\Rhino 8\System\Yak.exe" build`; on Mac: `"/Applications/Rhino 8.app/Contents/Resources/bin/yak" build`). Publish with `yak login` and `yak push <file>.yak`.
+Yak ships with Rhino: on Windows it's `"C:\Program Files\Rhino 8\System\Yak.exe"`, and on a Mac it's `"/Applications/Rhino 8.app/Contents/Resources/bin/yak"`. Publish with `yak login`, then `yak push <file>.yak`. Raise the version number in `manifest.yml`, `StreamTracer.csproj` and `StreamTracerInfo.cs` before each new release.
 
-### Performance test
+## Repository layout
 
-`tools/make_big_test_file.py` fills an empty Grasshopper canvas with about 1,200 wired components. Run it from Rhino's ScriptEditor.
+```
+StreamTracer/            Plugin source (C#, .NET Framework 4.8, Grasshopper 8)
+  TraceEngine.cs         Finds the chain: graph walk, depth, direction, caching
+  TraceRenderer.cs       Draws the highlight, fade, counter and on/off badge
+  ChainActions.cs        Select chain (F9) and zoom to chain (F10)
+  StreamTracerLoader.cs  Hooks into the canvas when Grasshopper starts; F6, F7, F9, F10 keys
+  StreamTracerInfo.cs    Plugin name, version, author, icon
+  manifest.yml           Package Manager listing
+  Resources/             Icons (24 px for Grasshopper, 128 px for the Package Manager)
+demo/                    Small and large test definitions
+tools/                   make_big_test_file.py: generates a 1,200-component test canvas
+docs/DOCUMENTATION.md    User guide and technical documentation
+```
 
-### Folders
+## Team
 
-- `StreamTracer/` — the plugin source (C#, .NET Framework 4.8, Grasshopper 8), `manifest.yml` for packaging, icons in `Resources/`
-- `tools/` — helper scripts for testing
+Sanjana and Emmanuel, IAAC MAAI.
 
-### Team
+| Role | Owns |
+| --- | --- |
+| Person A: logic and plugin | `TraceEngine.cs`, `ChainActions.cs`, `StreamTracerLoader.cs`, `StreamTracerInfo.cs`, `StreamTracer.csproj` |
+| Person B: visuals and demo | `TraceRenderer.cs`, demo files, pitch |
 
-- Person A (logic & plugin): `TraceEngine.cs`, `ChainActions.cs`, `StreamTracerLoader.cs`, `StreamTracerInfo.cs`, `StreamTracer.csproj`
-- Person B (visuals & demo): `TraceRenderer.cs`, demo `.gh` files, pitch slides
+## License
+
+[MIT](LICENSE) © 2026 IAAC – MAAI
