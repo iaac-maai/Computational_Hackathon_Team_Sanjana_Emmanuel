@@ -13,8 +13,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Compile against Grasshopper; Rhino supplies the real DLLs at runtime -->
-    <PackageReference Include="Grasshopper" Version="8.36.26296.17001" ExcludeAssets="runtime" />
+    <!-- Compile against the first Rhino 8 release so the package installs on any Rhino 8; Rhino supplies the real DLLs at runtime -->
+    <PackageReference Include="Grasshopper" Version="8.0.23304.9001" ExcludeAssets="runtime" />
     <!-- Lets the .NET SDK build net48 without Visual Studio installed -->
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>

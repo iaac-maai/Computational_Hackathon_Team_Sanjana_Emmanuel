@@ -44,16 +44,41 @@ namespace StreamTracer
         private const float CounterGap = 12f;
         private const float CounterRadius = 6f;
 
+        // Mac safety: once a drawing step fails, stop calling it so the canvas keeps working.
+        private bool _wiresFailed, _objectsFailed, _noticeFailed, _counterFailed;
+
+        private static void Safe(System.Action draw, ref bool failed)
+        {
+            if (failed) return;
+            try { draw(); }
+            catch (System.Exception ex)
+            {
+                failed = true;
+                Rhino.RhinoApp.WriteLine("Stream Tracer: a drawing step failed and was turned off (" + ex.Message + ")");
+            }
+        }
+
+        // "Segoe UI" only exists on Windows; fall back to the system sans-serif font elsewhere.
+        private static Font LabelFont(float size)
+        {
+            var family = System.Array.Exists(FontFamily.Families, f => f.Name == "Segoe UI")
+                ? new FontFamily("Segoe UI")
+                : FontFamily.GenericSansSerif;
+            return new Font(family, size, FontStyle.Bold, GraphicsUnit.Pixel);
+        }
+
         // B5: Transient toggle notification.
         private bool _showToggleNotice;
         private const int NoticeDuration = 2000;
 
         public void Attach(GH_Canvas canvas)
         {
-            canvas.CanvasPostPaintWires += OnPostPaintWires;
-            canvas.CanvasPostPaintObjects += OnPostPaintObjects;
+            // Each handler is wrapped in Safe(...): if drawing fails (e.g. a GDI+ feature
+            // missing on Rhino for Mac), that part is skipped instead of breaking the canvas.
+            canvas.CanvasPostPaintWires += c => Safe(() => OnPostPaintWires(c), ref _wiresFailed);
+            canvas.CanvasPostPaintObjects += c => Safe(() => OnPostPaintObjects(c), ref _objectsFailed);
             // Separate handler so OFF and empty selections also show feedback.
-            canvas.CanvasPostPaintObjects += DrawToggleNotice;
+            canvas.CanvasPostPaintObjects += c => Safe(() => DrawToggleNotice(c), ref _noticeFailed);
 
             var noticeTimer = new Timer { Interval = NoticeDuration };
             noticeTimer.Tick += (s, e) =>
@@ -185,10 +210,8 @@ namespace StreamTracer
 
             if (labelAnchor.HasValue)
             {
-                DrawCounter(
-                    g,
-                    labelAnchor.Value,
-                    sender.ClientRectangle);
+                var anchor = labelAnchor.Value;
+                Safe(() => DrawCounter(g, anchor, sender.ClientRectangle, sender.Viewport), ref _counterFailed);
             }
         }
 
@@ -218,7 +241,7 @@ namespace StreamTracer
 
         // B4: Zoom-independent upstream/downstream counter.
         private void DrawCounter(
-            Graphics g, RectangleF anchor, Rectangle viewport)
+            Graphics g, RectangleF anchor, Rectangle viewport, GH_Viewport view)
         {
             var state = g.Save();
 
@@ -234,10 +257,8 @@ namespace StreamTracer
                     new PointF(anchor.Right, anchor.Bottom)
                 };
 
-                g.TransformPoints(
-                    CoordinateSpace.Device,
-                    CoordinateSpace.World,
-                    points);
+                points[0] = view.ProjectPoint(points[0]);
+                points[1] = view.ProjectPoint(points[1]);
 
                 float left = System.Math.Min(points[0].X, points[1].X);
                 float right = System.Math.Max(points[0].X, points[1].X);
@@ -256,11 +277,7 @@ namespace StreamTracer
                 string up = $"{_current.Upstream.Count} UP";
                 string down = $"{_current.Downstream.Count} DOWN";
 
-                using (var font = new Font(
-                    "Segoe UI",
-                    CounterFontSize,
-                    FontStyle.Bold,
-                    GraphicsUnit.Pixel))
+                using (var font = LabelFont(CounterFontSize))
                 using (var bg = new SolidBrush(CounterBackground))
                 using (var upBrush = new SolidBrush(CounterUpColor))
                 using (var downBrush = new SolidBrush(CounterDownColor))
@@ -324,8 +341,9 @@ namespace StreamTracer
                         g.FillPath(bg, path);
                     }
 
+                    // Font.GetHeight(Graphics) is missing in Rhino for Mac; MeasureString works everywhere.
                     float textY =
-                        y + (height - font.GetHeight(g)) / 2f;
+                        y + (height - g.MeasureString(up, font).Height) / 2f;
 
                     float dotY = y + (height - 8f) / 2f;
 
@@ -382,7 +400,7 @@ namespace StreamTracer
                 var accent = Enabled ? SelectedColor : Color.FromArgb(170, 170, 170);
                 using (var bg = new SolidBrush(CounterBackground))
                 using (var indicator = new SolidBrush(accent))
-                using (var font = new Font("Segoe UI", 12f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var font = LabelFont(12f))
                 using (var path = new GraphicsPath())
                 {
                     const float d = 16f;
@@ -393,7 +411,7 @@ namespace StreamTracer
                     path.CloseFigure();
                     g.FillPath(bg, path);
                     g.FillEllipse(indicator, x + 12f, y + 16f, 10f, 10f);
-                    float textY = y + (height - font.GetHeight(g)) / 2f;
+                    float textY = y + (height - g.MeasureString("STREAM TRACER", font).Height) / 2f; // Mac-safe
                     g.DrawString("STREAM TRACER", font, Brushes.White, x + 30f, textY);
                     string status = Enabled ? "ON" : "OFF";
                     float statusWidth = g.MeasureString(status, font).Width;
