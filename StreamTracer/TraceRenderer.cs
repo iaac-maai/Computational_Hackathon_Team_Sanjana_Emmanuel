@@ -341,8 +341,9 @@ namespace StreamTracer
                         g.FillPath(bg, path);
                     }
 
+                    // Font.GetHeight(Graphics) is missing in Rhino for Mac; MeasureString works everywhere.
                     float textY =
-                        y + (height - font.GetHeight(g)) / 2f;
+                        y + (height - g.MeasureString(up, font).Height) / 2f;
 
                     float dotY = y + (height - 8f) / 2f;
 
@@ -410,7 +411,7 @@ namespace StreamTracer
                     path.CloseFigure();
                     g.FillPath(bg, path);
                     g.FillEllipse(indicator, x + 12f, y + 16f, 10f, 10f);
-                    float textY = y + (height - font.GetHeight(g)) / 2f;
+                    float textY = y + (height - g.MeasureString("STREAM TRACER", font).Height) / 2f; // Mac-safe
                     g.DrawString("STREAM TRACER", font, Brushes.White, x + 30f, textY);
                     string status = Enabled ? "ON" : "OFF";
                     float statusWidth = g.MeasureString(status, font).Width;
