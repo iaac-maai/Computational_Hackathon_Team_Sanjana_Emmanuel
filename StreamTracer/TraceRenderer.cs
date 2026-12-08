@@ -1,4 +1,3 @@
-
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -45,16 +44,34 @@ namespace StreamTracer
         private const float CounterGap = 12f;
         private const float CounterRadius = 6f;
 
+        // B5: Transient toggle notification.
+        private bool _showToggleNotice;
+        private const int NoticeDuration = 2000;
+
         public void Attach(GH_Canvas canvas)
         {
             canvas.CanvasPostPaintWires += OnPostPaintWires;
             canvas.CanvasPostPaintObjects += OnPostPaintObjects;
+            // Separate handler so OFF and empty selections also show feedback.
+            canvas.CanvasPostPaintObjects += DrawToggleNotice;
+
+            var noticeTimer = new Timer { Interval = NoticeDuration };
+            noticeTimer.Tick += (s, e) =>
+            {
+                noticeTimer.Stop();
+                _showToggleNotice = false;
+                canvas.Invalidate();
+            };
+            canvas.Disposed += (s, e) => noticeTimer.Dispose();
 
             // F8 toggles the tracer on/off.
             canvas.KeyDown += (s, e) =>
             {
                 if (e.KeyCode != Keys.F8) return;
                 Enabled = !Enabled;
+                _showToggleNotice = true;
+                noticeTimer.Stop();
+                noticeTimer.Start();
                 canvas.Refresh();
             };
         }
@@ -342,5 +359,52 @@ namespace StreamTracer
                 g.Restore(state);
             }
         }
+
+        // B5: Draw in screen pixels, independent of canvas zoom.
+        private void DrawToggleNotice(GH_Canvas sender)
+        {
+            if (!_showToggleNotice) return;
+            var g = sender.Graphics;
+            var state = g.Save();
+            try
+            {
+                g.ResetTransform();
+                g.PageUnit = GraphicsUnit.Pixel;
+                g.PageScale = 1f;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                var viewport = sender.ClientRectangle;
+                const float width = 215f, height = 42f, margin = 12f;
+                if (viewport.Width < width + 2 * margin ||
+                    viewport.Height < height + 2 * margin) return;
+                float x = viewport.Right - width - margin;
+                float y = viewport.Bottom - height - margin;
+                var accent = Enabled ? SelectedColor : Color.FromArgb(170, 170, 170);
+                using (var bg = new SolidBrush(CounterBackground))
+                using (var indicator = new SolidBrush(accent))
+                using (var font = new Font("Segoe UI", 12f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var path = new GraphicsPath())
+                {
+                    const float d = 16f;
+                    path.AddArc(x, y, d, d, 180, 90);
+                    path.AddArc(x + width - d, y, d, d, 270, 90);
+                    path.AddArc(x + width - d, y + height - d, d, d, 0, 90);
+                    path.AddArc(x, y + height - d, d, d, 90, 90);
+                    path.CloseFigure();
+                    g.FillPath(bg, path);
+                    g.FillEllipse(indicator, x + 12f, y + 16f, 10f, 10f);
+                    float textY = y + (height - font.GetHeight(g)) / 2f;
+                    g.DrawString("STREAM TRACER", font, Brushes.White, x + 30f, textY);
+                    string status = Enabled ? "ON" : "OFF";
+                    float statusWidth = g.MeasureString(status, font).Width;
+                    g.DrawString(status, font, indicator, x + width - 12f - statusWidth, textY);
+                }
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
     }
 }
