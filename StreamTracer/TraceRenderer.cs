@@ -8,95 +8,147 @@ using Grasshopper.Kernel.Special;
 namespace StreamTracer
 {
     // Draws the highlight on top of the normal Grasshopper canvas.
-    // Paint order in Grasshopper: background -> groups -> wires -> objects.
+    // Paint order: background -> groups -> wires -> objects.
     public sealed class TraceRenderer
     {
         public bool Enabled = true;
 
         private TraceResult _current = new TraceResult();
 
-        // Visual settings: change these values to update the palette.
+        // B2-B3: Visual settings.
         private static readonly Color UpColor = Color.FromArgb(0, 91, 120);
         private static readonly Color DownColor = Color.FromArgb(66, 22, 94);
         private static readonly Color SelectedColor = Color.FromArgb(198, 255, 52);
         private static readonly Color GlowColor = Color.FromArgb(198, 255, 52);
+
         private const int FadeAlpha = 179;
         private const float WireWidth = 5f;
         private const float OutlineWidth = 2.5f;
         private const float CornerRadius = 5f;
-        private static bool DarkCanvas => GH_Skin.canvas_back.GetBrightness() < 0.4f;
+
+        private static bool DarkCanvas =>
+            GH_Skin.canvas_back.GetBrightness() < 0.4f;
+
+        // B4: Counter label settings.
+        private static readonly Color CounterBackground =
+            Color.FromArgb(245, 23, 20, 23);
+
+        private static readonly Color CounterUpColor =
+            Color.FromArgb(56, 158, 192);
+
+        private static readonly Color CounterDownColor =
+            Color.FromArgb(183, 130, 223);
+
+        private const float CounterFontSize = 12f;
+        private const float CounterHeight = 30f;
+        private const float CounterGap = 12f;
+        private const float CounterRadius = 6f;
+
+        // B5: Transient toggle notification.
+        private bool _showToggleNotice;
+        private const int NoticeDuration = 2000;
 
         public void Attach(GH_Canvas canvas)
         {
             canvas.CanvasPostPaintWires += OnPostPaintWires;
             canvas.CanvasPostPaintObjects += OnPostPaintObjects;
+            // Separate handler so OFF and empty selections also show feedback.
+            canvas.CanvasPostPaintObjects += DrawToggleNotice;
 
-            // F8 toggles the tracer on/off
+            var noticeTimer = new Timer { Interval = NoticeDuration };
+            noticeTimer.Tick += (s, e) =>
+            {
+                noticeTimer.Stop();
+                _showToggleNotice = false;
+                canvas.Invalidate();
+            };
+            canvas.Disposed += (s, e) => noticeTimer.Dispose();
+
+            // F8 toggles the tracer on/off.
             canvas.KeyDown += (s, e) =>
             {
                 if (e.KeyCode != Keys.F8) return;
                 Enabled = !Enabled;
+                _showToggleNotice = true;
+                noticeTimer.Stop();
+                noticeTimer.Start();
                 canvas.Refresh();
             };
         }
 
-        // Step 1: after wires are drawn, fade groups + all wires, then redraw the chain's wires in colour.
+        // Step 1: Fade unrelated wires and redraw the traced chain.
         private void OnPostPaintWires(GH_Canvas sender)
         {
-            // Recomputed on every paint: simple, always correct, and fast enough for big files.
-            _current = Enabled ? TraceEngine.Trace(sender.Document) : new TraceResult();
+            _current = Enabled
+                ? TraceEngine.Trace(sender.Document)
+                : new TraceResult();
+
             if (_current.IsEmpty) return;
 
             var g = sender.Graphics;
 
-            using (var fade = new SolidBrush(Color.FromArgb(FadeAlpha, GH_Skin.canvas_back)))
+            using (var fade = new SolidBrush(
+                Color.FromArgb(FadeAlpha, GH_Skin.canvas_back)))
+            {
                 g.FillRectangle(fade, sender.Viewport.VisibleRegion);
+            }
 
             using (var upPen = new Pen(UpColor, WireWidth))
             using (var downPen = new Pen(DownColor, WireWidth))
-            using (var contrastPen = new Pen(Color.FromArgb(185, 185, 185), WireWidth + 2f))
+            using (var contrastPen = new Pen(
+                Color.FromArgb(185, 185, 185), WireWidth + 2f))
             {
                 foreach (var w in _current.Wires)
                 {
-                    if (w.From.Attributes == null || w.To.Attributes == null) continue;
+                    if (w.From.Attributes == null ||
+                        w.To.Attributes == null) continue;
 
                     var path = GH_Painter.ConnectionPath(
                         w.From.Attributes.OutputGrip,
                         w.To.Attributes.InputGrip,
                         GH_WireDirection.right,
                         GH_WireDirection.left);
+
                     if (path == null) continue;
 
                     using (path)
                     {
-                        if (DarkCanvas && w.IsUpstream) g.DrawPath(contrastPen, path);
-                        g.DrawPath(w.IsUpstream ? upPen : downPen, path);
+                        if (DarkCanvas && w.IsUpstream)
+                            g.DrawPath(contrastPen, path);
+
+                        g.DrawPath(
+                            w.IsUpstream ? upPen : downPen, path);
                     }
                 }
             }
         }
 
-        // Step 2: after objects are drawn, fade unrelated ones and outline the chain.
+        // Step 2: Fade unrelated objects and outline the traced chain.
         private void OnPostPaintObjects(GH_Canvas sender)
         {
             if (_current.IsEmpty) return;
+
             var doc = sender.Document;
             if (doc == null) return;
 
             var g = sender.Graphics;
             RectangleF? labelAnchor = null;
 
-            using (var fade = new SolidBrush(Color.FromArgb(FadeAlpha, GH_Skin.canvas_back)))
+            using (var fade = new SolidBrush(
+                Color.FromArgb(FadeAlpha, GH_Skin.canvas_back)))
             using (var upPen = new Pen(UpColor, OutlineWidth))
             using (var downPen = new Pen(DownColor, OutlineWidth))
             using (var selectedPen = new Pen(SelectedColor, 3f))
-            using (var contrastPen = new Pen(Color.FromArgb(185, 185, 185), OutlineWidth + 2f))
-            using (var glowOuter = new Pen(Color.FromArgb(35, GlowColor), 12f))
-            using (var glowInner = new Pen(Color.FromArgb(85, GlowColor), 7f))
+            using (var contrastPen = new Pen(
+                Color.FromArgb(185, 185, 185), OutlineWidth + 2f))
+            using (var glowOuter = new Pen(
+                Color.FromArgb(35, GlowColor), 12f))
+            using (var glowInner = new Pen(
+                Color.FromArgb(85, GlowColor), 7f))
             {
                 foreach (var obj in doc.Objects)
                 {
-                    if (obj is GH_Group) continue; // groups were already faded with the wires
+                    if (obj is GH_Group) continue;
                     if (obj.Attributes == null) continue;
 
                     var id = obj.InstanceGuid;
@@ -104,7 +156,9 @@ namespace StreamTracer
 
                     if (_current.Selected.Contains(id))
                     {
-                        if (labelAnchor == null) labelAnchor = rect;
+                        if (labelAnchor == null)
+                            labelAnchor = rect;
+
                         Outline(g, rect, glowOuter);
                         Outline(g, rect, glowInner);
                         Outline(g, rect, selectedPen);
@@ -113,22 +167,43 @@ namespace StreamTracer
 
                     if (_current.Upstream.Contains(id))
                     {
-                        if (DarkCanvas) Outline(g, rect, contrastPen);
+                        if (DarkCanvas)
+                            Outline(g, rect, contrastPen);
+
                         Outline(g, rect, upPen);
                     }
-                    else if (_current.Downstream.Contains(id)) Outline(g, rect, downPen);
-                    else g.FillRectangle(fade, rect);
+                    else if (_current.Downstream.Contains(id))
+                    {
+                        Outline(g, rect, downPen);
+                    }
+                    else
+                    {
+                        g.FillRectangle(fade, rect);
+                    }
                 }
             }
 
-            if (labelAnchor.HasValue) DrawCounter(g, labelAnchor.Value);
+            if (labelAnchor.HasValue)
+            {
+                DrawCounter(
+                    g,
+                    labelAnchor.Value,
+                    sender.ClientRectangle);
+            }
         }
 
-        private static void Outline(Graphics g, RectangleF r, Pen pen)
+        // B3: Rounded component outlines.
+        private static void Outline(
+            Graphics g, RectangleF r, Pen pen)
         {
             r.Inflate(3f, 3f);
-            float d = System.Math.Min(CornerRadius * 2f, System.Math.Min(r.Width, r.Height));
+
+            float d = System.Math.Min(
+                CornerRadius * 2f,
+                System.Math.Min(r.Width, r.Height));
+
             if (d <= 0f) return;
+
             using (var path = new GraphicsPath())
             {
                 path.AddArc(r.Left, r.Top, d, d, 180, 90);
@@ -136,22 +211,200 @@ namespace StreamTracer
                 path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
                 path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
                 path.CloseFigure();
+
                 g.DrawPath(pen, path);
             }
         }
 
-        private void DrawCounter(Graphics g, RectangleF anchor)
+        // B4: Zoom-independent upstream/downstream counter.
+        private void DrawCounter(
+            Graphics g, RectangleF anchor, Rectangle viewport)
         {
-            var text = $"▲ {_current.Upstream.Count} upstream   ▼ {_current.Downstream.Count} downstream";
-            using (var font = new Font("Arial", 7f, FontStyle.Bold))
-            {
-                var size = g.MeasureString(text, font);
-                var box = new RectangleF(anchor.X, anchor.Y - size.Height - 10, size.Width + 8, size.Height + 4);
+            var state = g.Save();
 
-                using (var bg = new SolidBrush(Color.FromArgb(230, 40, 40, 40)))
-                    g.FillRectangle(bg, box);
-                g.DrawString(text, font, Brushes.White, box.X + 4, box.Y + 2);
+            try
+            {
+                // Include the selection outline and glow.
+                anchor.Inflate(9f, 9f);
+
+                // Convert Grasshopper canvas coordinates to screen pixels.
+                var points = new PointF[]
+                {
+                    new PointF(anchor.Left, anchor.Top),
+                    new PointF(anchor.Right, anchor.Bottom)
+                };
+
+                g.TransformPoints(
+                    CoordinateSpace.Device,
+                    CoordinateSpace.World,
+                    points);
+
+                float left = System.Math.Min(points[0].X, points[1].X);
+                float right = System.Math.Max(points[0].X, points[1].X);
+                float top = System.Math.Min(points[0].Y, points[1].Y);
+                float bottom = System.Math.Max(points[0].Y, points[1].Y);
+
+                // Keep the label readable at every zoom level.
+                g.ResetTransform();
+                g.PageUnit = GraphicsUnit.Pixel;
+                g.PageScale = 1f;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+
+                g.TextRenderingHint =
+                    System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+
+                string up = $"{_current.Upstream.Count} UP";
+                string down = $"{_current.Downstream.Count} DOWN";
+
+                using (var font = new Font(
+                    "Segoe UI",
+                    CounterFontSize,
+                    FontStyle.Bold,
+                    GraphicsUnit.Pixel))
+                using (var bg = new SolidBrush(CounterBackground))
+                using (var upBrush = new SolidBrush(CounterUpColor))
+                using (var downBrush = new SolidBrush(CounterDownColor))
+                using (var divider = new Pen(
+                    Color.FromArgb(90, 90, 90), 1f))
+                {
+                    float upWidth = g.MeasureString(up, font).Width;
+                    float downWidth = g.MeasureString(down, font).Width;
+
+                    float width = upWidth + downWidth + 64f;
+                    float height = CounterHeight;
+
+                    // Centre the counter below the selected component.
+                    float x = (left + right - width) / 2f;
+                    float y = bottom + CounterGap;
+
+                    const float margin = 6f;
+
+                    // Avoid drawing outside the horizontal canvas edges.
+                    if (width > viewport.Width - margin * 2f)
+                        return;
+
+                    x = System.Math.Max(
+                        viewport.Left + margin,
+                        System.Math.Min(
+                            x, viewport.Right - width - margin));
+
+                    // If there is no space below, place it above.
+                    if (y + height > viewport.Bottom - margin)
+                        y = top - height - CounterGap;
+
+                    // Avoid covering the selected component or
+                    // drawing a partially clipped label.
+                    if (y < viewport.Top + margin ||
+                        y + height > viewport.Bottom - margin)
+                        return;
+
+                    var box = new RectangleF(x, y, width, height);
+
+                    // Draw rounded dark background.
+                    using (var path = new GraphicsPath())
+                    {
+                        float d = CounterRadius * 2f;
+
+                        path.AddArc(
+                            box.Left, box.Top, d, d, 180, 90);
+
+                        path.AddArc(
+                            box.Right - d, box.Top, d, d, 270, 90);
+
+                        path.AddArc(
+                            box.Right - d, box.Bottom - d,
+                            d, d, 0, 90);
+
+                        path.AddArc(
+                            box.Left, box.Bottom - d,
+                            d, d, 90, 90);
+
+                        path.CloseFigure();
+
+                        g.FillPath(bg, path);
+                    }
+
+                    float textY =
+                        y + (height - font.GetHeight(g)) / 2f;
+
+                    float dotY = y + (height - 8f) / 2f;
+
+                    // Upstream indicator and count.
+                    g.FillEllipse(
+                        upBrush, x + 10f, dotY, 8f, 8f);
+
+                    g.DrawString(
+                        up, font, Brushes.White, x + 24f, textY);
+
+                    // Vertical divider.
+                    float split = x + upWidth + 30f;
+
+                    g.DrawLine(
+                        divider,
+                        split, y + 6f,
+                        split, y + height - 6f);
+
+                    // Downstream indicator and count.
+                    g.FillEllipse(
+                        downBrush, split + 10f, dotY, 8f, 8f);
+
+                    g.DrawString(
+                        down, font, Brushes.White,
+                        split + 24f, textY);
+                }
+            }
+            finally
+            {
+                // Restore the original Grasshopper canvas graphics.
+                g.Restore(state);
             }
         }
+
+        // B5: Draw in screen pixels, independent of canvas zoom.
+        private void DrawToggleNotice(GH_Canvas sender)
+        {
+            if (!_showToggleNotice) return;
+            var g = sender.Graphics;
+            var state = g.Save();
+            try
+            {
+                g.ResetTransform();
+                g.PageUnit = GraphicsUnit.Pixel;
+                g.PageScale = 1f;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                var viewport = sender.ClientRectangle;
+                const float width = 215f, height = 42f, margin = 12f;
+                if (viewport.Width < width + 2 * margin ||
+                    viewport.Height < height + 2 * margin) return;
+                float x = viewport.Right - width - margin;
+                float y = viewport.Bottom - height - margin;
+                var accent = Enabled ? SelectedColor : Color.FromArgb(170, 170, 170);
+                using (var bg = new SolidBrush(CounterBackground))
+                using (var indicator = new SolidBrush(accent))
+                using (var font = new Font("Segoe UI", 12f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var path = new GraphicsPath())
+                {
+                    const float d = 16f;
+                    path.AddArc(x, y, d, d, 180, 90);
+                    path.AddArc(x + width - d, y, d, d, 270, 90);
+                    path.AddArc(x + width - d, y + height - d, d, d, 0, 90);
+                    path.AddArc(x, y + height - d, d, d, 90, 90);
+                    path.CloseFigure();
+                    g.FillPath(bg, path);
+                    g.FillEllipse(indicator, x + 12f, y + 16f, 10f, 10f);
+                    float textY = y + (height - font.GetHeight(g)) / 2f;
+                    g.DrawString("STREAM TRACER", font, Brushes.White, x + 30f, textY);
+                    string status = Enabled ? "ON" : "OFF";
+                    float statusWidth = g.MeasureString(status, font).Width;
+                    g.DrawString(status, font, indicator, x + width - 12f - statusWidth, textY);
+                }
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
     }
 }
