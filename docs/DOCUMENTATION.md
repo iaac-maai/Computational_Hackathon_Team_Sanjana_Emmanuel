@@ -2,6 +2,8 @@
 
 Version 0.1.3 · Rhino 8 · Grasshopper 1
 
+This guide describes the checked-in source. Package availability and runtime compatibility must be verified separately; the test checklist below is not a record of passed tests.
+
 This document covers how to install and use Stream Tracer, how it works inside, and how to change, test and release it. For a quick overview, see the [README](../README.md).
 
 **Contents**
@@ -103,7 +105,7 @@ Click the canvas first so it has keyboard focus. On a Mac you may need to hold `
 | `F7` | Cycle depth limit: **All → 1 → 2 → 3** | Message in Rhino's command line |
 | `F9` | Select every object in the current chain (use it to drag an arranged chain) | Command line: `Stream Tracer selected N objects` |
 | `F10` | Zoom the canvas so the whole chain fits on screen | Smooth 0.3-second zoom |
-| `F12` | Arrange the selected component and its direct neighbours (1 step each way) into a left-to-right flow | Command line: `... direct neighbours (F12)`. One undo step |
+| `F12` | Arrange the selected component and its direct neighbours (one step in the active F6 direction) into a left-to-right flow | Command line: `... direct neighbours (F12)`. One undo step |
 | `Shift+F12` | Arrange the whole chain (follows F6 direction and F7 depth) | Command line: `... whole chain, depth All (Shift+F12)`. One undo step |
 | `Ctrl+F12` or `Option+F12` | Arrange only the selected objects | Command line: `... your selection (Ctrl+F12)`. One undo step |
 
@@ -123,7 +125,7 @@ Depth is counted separately in each direction, and each component is placed at i
 - **Upstream only**: "where does this come from?" Useful for finding the source of a wrong value.
 - **Downstream only**: "what does this affect?" Useful before you change or delete something.
 
-The depth and direction settings also apply to **F9** and **F10**.
+The depth and direction settings also apply to **F9**, **F10** and **Shift+F12**. F12 uses depth 1 regardless of F7, but respects F6. Ctrl/Option+F12 ignores both settings.
 
 ### 3.5 Select chain (F9)
 
@@ -142,19 +144,21 @@ F10 fits the whole chain on screen, with some margin around it. Combined with th
 Three keys tidy components into a clean left-to-right flow:
 
 - **Columns:** each box goes in the column after the last thing that feeds it, so inputs (sliders, panels...) are on the far left and results on the right.
-- **Straight wires:** each box sits at the height of what feeds it; boxes with no inputs line up with what they feed. Nothing overlaps.
+- **Straight wires:** each box sits at the height of what feeds it; boxes with no inputs line up with what they feed. The layout spaces boxes within columns and attempts to reduce crossings; it does not guarantee a crossing-free layout.
 - **By parts:** groups of objects that aren't wired to each other get their own band, stacked top to bottom with empty space between them.
 - **Grid:** positions snap to a 10 px grid.
 
-Your selection stays exactly as it was, so you can press another arrange key straight away and it starts from the same component. To drag the arranged chain somewhere else, press `F9` to select it. The command line says which key ran, e.g. `arranged 7 objects: direct neighbours (F12)`.
+The original traced component/parameter selection is retained, so you can press another arrange key straight away and it starts from the same component. To drag the arranged chain somewhere else, press `F9` to select it. The command line says which key ran, e.g. `arranged 7 objects: direct neighbours (F12)`.
 
-- **F12: selection + direct neighbours.** The selected component stays where it is. Only it and the components wired *directly* to it are arranged: one step upstream on the left, one step downstream on the right. This ignores the F7 depth setting, so it never grabs half the file.
+- **F12: selection + direct neighbours.** The first traced selected component acts as the anchor unless collision avoidance shifts the block. Only it and the components wired *directly* to it are arranged: one step upstream on the left, one step downstream on the right. This ignores the F7 depth setting, so it never grabs half the file.
 - **Shift+F12: the whole chain.** Same as F12 but follows the chain as far as the F7 depth allows (**All** by default, so everything before and after). In a messy file where everything is connected, this can be almost the whole definition.
 - **Ctrl+F12 (or Option+F12): only the selection.** No tracing. Select just the objects you want to tidy (drag a window around them, or Shift-click) and press Ctrl+F12. Only those move, starting where the selection already is. Wires to objects outside the selection are ignored. Handy to tidy a messy file part by part.
 
 F6 direction applies to F12 and Shift+F12: with *Upstream only* just what comes before is arranged, and nothing downstream moves.
 
-> These are the only keys that move things on the canvas. Each press is one undo step, so `Ctrl+Z` puts everything back. If the new layout would land on top of components that aren't being arranged, the whole block (the selected component included) is moved to the nearest free spot (down, up, then right). The zoom never changes; the view only slides if the block ends up off screen; the command line then says *moved to a free spot*. On a Mac you may need `fn` with the F-key, and macOS may use Ctrl+F12 for its own shortcuts (System Settings › Keyboard › Keyboard Shortcuts).
+> These are the only keys that move things on the canvas. Each press is one undo step, so `Ctrl+Z` puts everything back. If the new layout would land on top of components that aren't being arranged, the whole block (the selected component included) is moved to a free spot found by searching down and up, then right, with a fallback below the other active objects. The zoom never changes; the view only slides if the block ends up off screen; the command line then says *moved to a free spot*. On a Mac you may need `fn` with the F-key, and macOS may use Ctrl+F12 for its own shortcuts (System Settings › Keyboard › Keyboard Shortcuts).
+
+**Grouping and restoring:** the arrange commands do not create Grasshopper groups or store a persistent original layout. To group manually, select the desired objects (or use F9 with matching direction/depth), then use Grasshopper’s native grouping command. Use Ctrl+Z immediately after arranging to restore the previous pivots; later edits must be undone first. F11 is not assigned by Stream Tracer.
 
 ### 3.7 Turning it off (F8)
 
@@ -172,7 +176,7 @@ F8 turns the highlight off without uninstalling anything, which is handy when yo
 
 **Finding unused parts.** Select your final output components. Anything that stays faded doesn't contribute to those outputs.
 
-**Reorganising a messy script.** Select a component, press `F9` to select its chain, then group it (`Ctrl+G`) or move it as one block.
+**Reorganising a messy script.** Select a component, arrange its neighbours with `F12` or its traced chain with `Shift+F12`. Use `F9` with matching trace settings to select the desired chain, then group or drag it manually. Use undo to reverse layout edits.
 
 **Navigating a big file.** Select a component, set depth to `1` or `2` with `F7`, and press `F10` to zoom to its direct neighbourhood.
 
@@ -312,7 +316,7 @@ Layout steps: split into parts (islands of wired-together objects) → columns b
 
 ### StreamTracerLoader.cs
 
-Start-up hook (`GH_AssemblyPriority`). Attaches the renderer and handles `F6`, `F7`, `F9`, `F10` and `F12` (with Shift / Ctrl / Option), writing feedback to Rhino's command line. Every key press is wrapped in `try/catch`.
+Start-up hook (`GH_AssemblyPriority`). Attaches the renderer and handles `F6`, `F7`, `F9`, `F10` and `F12` (with Shift / Ctrl / Option), writing feedback to Rhino's command line. The loader’s keyboard switch is wrapped in `try/catch`; F8 is handled separately by the renderer.
 
 ### StreamTracerInfo.cs
 
@@ -349,8 +353,8 @@ All visual settings are constants at the top of `TraceRenderer.cs`:
 
 | File | Purpose |
 | --- | --- |
-| `demo/StreamTracer_Test_Small.gh` | About 10–20 components for quickly checking colours, the counter and every key |
-| `demo/StreamTracer_Test_Large.gh` | A large, messy definition with hidden wires and groups, used for the demo |
+| `demo/StreamTracer_Test_Small.gh.gh` | About 10–20 components for quickly checking colours, the counter and every key |
+| `demo/StreamTracer_Test_Large.gh.gh` | A large, messy definition with hidden wires and groups, used for the demo |
 | `tools/make_big_test_file.py` | Generates about 1,200 wired components (40 rows × 30, plus 300 random cross-wires) for performance testing |
 
 **Running the performance test**
@@ -358,6 +362,10 @@ All visual settings are constants at the top of `TraceRenderer.cs`:
 1. Open Grasshopper with a new, empty file.
 2. In Rhino, type `ScriptEditor`, open `tools/make_big_test_file.py` and press **Run**.
 3. Select any component and pan or zoom. It should stay smooth. Try `F6`, `F7`, `F9`, `F10` and `F12` too.
+
+**Arrangement verification**
+
+Work on a duplicate demo file. Record the initial positions and wire connections. Test F12 at F7 depth All and depth 3 (both should still use depth 1), Shift+F12 at each depth, and Ctrl/Option+F12 with a manually selected subset. Test upstream-only and downstream-only modes. Place an unrelated component in the intended layout area to exercise collision avoidance. Verify that undo restores the original pivots, that existing wire connections remain unchanged, and that unrelated objects do not move. Groups and scribbles are not collision obstacles in the current search.
 
 **Checklist before a release**
 
@@ -380,13 +388,12 @@ All visual settings are constants at the top of `TraceRenderer.cs`:
 Requires the [.NET SDK](https://dotnet.microsoft.com/download), version 8 or later (10 recommended). Visual Studio isn't needed: the project builds .NET Framework 4.8 using the `Microsoft.NETFramework.ReferenceAssemblies` package.
 
 ```bash
-cd StreamTracer
-dotnet build -c Release
+dotnet build StreamTracer/StreamTracer.csproj -c Release
 ```
 
 Output: `StreamTracer/bin/Release/net48/StreamTracer.gha`. Close Rhino before rebuilding, because Windows locks the `.gha` while Rhino is running.
 
-The project compiles against the first Rhino 8 release of Grasshopper (`8.0.23304.9001`), so the plugin runs on any Rhino 8. Rhino supplies the real Grasshopper libraries at runtime, so they aren't copied into the build.
+The project compiles against the first Rhino 8 release of Grasshopper (`8.0.23304.9001`), with the aim of supporting Rhino 8 releases. Rhino supplies the real Grasshopper libraries at runtime, so they aren't copied into the build.
 
 ### Release a new version
 
@@ -410,7 +417,7 @@ The project compiles against the first Rhino 8 release of Grasshopper (`8.0.2330
    yak push <file>.yak
    ```
    To try a package without publishing it, push to the test server first: `yak push --source https://test.yak.rhino3d.com <file>.yak`.
-5. Install from `_PackageManager` on a clean machine to confirm, then tag the release in Git (`git tag v0.1.3 && git push --tags`).
+5. Install from `_PackageManager` on a clean machine to confirm, then tag the actual new release version in Git (for example, `git tag v0.1.4 && git push origin v0.1.4` for a future 0.1.4 release).
 
 A version number can only be published once, so always raise it before pushing.
 
@@ -428,6 +435,7 @@ A version number can only be published once, so always raise it before pushing.
 | The counter badge doesn't appear | It's hidden when there's no room to draw it without clipping or covering the selection. Zoom out slightly or pan so the selection isn't at the edge of the window. |
 | Rhino shows "Stream Tracer: a drawing step failed and was turned off" | One drawing feature isn't supported on this system (most often on Mac). The rest keeps working. Restart Rhino to try again, and please report it with the message text. |
 | The trace looks out of date after a change | Click the component again. If it persists, please report the steps, since document changes should refresh it automatically. |
+| F12 does nothing or only older shortcuts work | Check canvas focus and function-key settings. Verify the installed GHA matches the freshly built file, remove duplicate Package Manager/manual copies, restart Rhino and inspect F2 command history after pressing F12. The current loader does not print a startup banner. |
 | Ctrl+F12 does nothing on a Mac | macOS may use that shortcut. Use `Option+F12`, or free it in System Settings › Keyboard › Keyboard Shortcuts. |
 | Rhino says "Stream Tracer something went wrong (...)" | A key hit something unexpected and stopped safely. If it mentions Ctrl+Z, press Ctrl+Z to put the boxes back. Please report the message. |
 | A connection I expected isn't traced | See [Known limitations](#11-known-limitations): connections without a real wire (some "wireless" plugins) can't be followed. |
@@ -443,6 +451,8 @@ A version number can only be published once, so always raise it before pushing.
 - **One counter.** With several components selected, the counter appears under the first one only and shows combined totals.
 - **F9 replaces the selection.** After selecting a chain, the trace expands to that whole chain (see [3.5](#35-select-chain-f9)).
 - **Arranging is automatic, not hand-made.** It reads left to right and by parts, but it won't match a definition arranged by hand, and groups and scribbles aren't moved.
+- **No automatic extraction or persistent restore.** Layout may stay in place when it fits; it does not create groups. Undo restores positions while the undo record is available.
+- **Collision scope.** The free-spot search checks other active objects, not groups or scribbles, and does not guarantee unobstructed wire routes.
 - **Keyboard only.** There's no menu or right-click entry for the settings yet.
 
 ---
@@ -451,6 +461,7 @@ A version number can only be published once, so always raise it before pushing.
 
 Ideas for future versions:
 
+- **Extract and restore:** optionally group a traced chain, move it to a dedicated empty area and restore its original positions without relying on undo (proposed, not implemented).
 - **One colour per selection:** with several components selected, give each chain its own colour so shared dependencies stand out
 - **Colour by distance:** stronger colour close to the selection, lighter further away
 - **Menu and right-click entries** for direction, depth, select and zoom, alongside the keys
@@ -465,7 +476,7 @@ Ideas for future versions:
 
 ### 0.1.3
 
-- Every key press is protected: if something unexpected happens, Rhino's command line says so instead of Grasshopper showing an error
+- Loader-handled key presses are protected: if something unexpected happens, Rhino's command line says so instead of Grasshopper showing an error
 - Documentation: security and privacy section, arrange keys, changelog
 
 ### 0.1.2
