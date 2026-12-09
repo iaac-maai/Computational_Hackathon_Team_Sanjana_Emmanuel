@@ -28,7 +28,7 @@ namespace StreamTracer
             _hooked = true;
             Renderer.Attach(canvas);
 
-            // F6 direction, F7 depth, F9 select chain, F10 zoom to chain (F8 on/off lives in TraceRenderer)
+            // F6 direction, F7 depth, F9 select chain, F10 zoom to chain, F12 arrange chain (F8 on/off lives in TraceRenderer)
             canvas.KeyDown += (s, e) =>
             {
                 switch (e.KeyCode)
@@ -52,6 +52,11 @@ namespace StreamTracer
 
                     case Keys.F10:
                         if (!ChainActions.ZoomToChain(canvas)) Say("nothing selected to zoom to");
+                        break;
+
+                    case Keys.F12:
+                        int moved = ChainLayout.ArrangeChain(canvas);
+                        Say(moved > 0 ? $"arranged {moved} objects (Ctrl+Z to undo)" : "nothing selected to arrange");
                         break;
                 }
             };

@@ -101,6 +101,7 @@ Click the canvas first so it has keyboard focus. On a Mac you may need to hold `
 | `F7` | Cycle depth limit: **All → 1 → 2 → 3** | Message in Rhino's command line |
 | `F9` | Select every object in the current chain | Command line: `Stream Tracer selected N objects` |
 | `F10` | Zoom the canvas so the whole chain fits on screen | Smooth 0.3-second zoom |
+| `F12` | Arrange the chain into columns by depth, then select it | One undo step (Ctrl+Z) |
 
 ### 3.3 Depth limit (F7)
 
@@ -131,6 +132,14 @@ F9 selects everything in the current chain (the selection, plus upstream and dow
 F10 fits the whole chain on screen, with some margin around it. Combined with the depth limit, it's a fast way to jump to a component's immediate neighbours in a big definition.
 
 > On Windows, F10 is also the standard key for activating a window's menu bar. If the Grasshopper menu becomes highlighted instead of zooming, click the canvas and press F10 again.
+
+### 3.6b Arrange chain (F12)
+
+F12 tidies the traced chain into columns by depth. The selected component stays where it is. Upstream components go into columns to the left, one column per step away from the selection; downstream components go into columns to the right. Inside each column the boxes are ordered to reduce wire crossings. Afterwards the whole chain is selected, so you can drag it somewhere else in one go.
+
+The current direction (F6) and depth (F7) settings apply, so you can arrange just the immediate neighbours.
+
+> F12 is the only key that moves things on the canvas. The whole move is one undo step, so `Ctrl+Z` puts everything back. The arranged boxes can land on top of other components; if that happens, drag the (already selected) chain to a free area.
 
 ### 3.7 Turning it off (F8)
 
