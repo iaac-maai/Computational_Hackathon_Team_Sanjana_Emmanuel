@@ -28,7 +28,7 @@ namespace StreamTracer
             _hooked = true;
             Renderer.Attach(canvas);
 
-            // F6 direction, F7 depth, F9 select chain, F10 zoom to chain (F8 on/off lives in TraceRenderer)
+            // F6 direction, F7 depth, F9 select chain, F10 zoom to chain, F12 arrange neighbours, Shift+F12 arrange whole chain, Ctrl+F12 arrange selection (F8 on/off lives in TraceRenderer)
             canvas.KeyDown += (s, e) =>
             {
                 switch (e.KeyCode)
@@ -53,8 +53,30 @@ namespace StreamTracer
                     case Keys.F10:
                         if (!ChainActions.ZoomToChain(canvas)) Say("nothing selected to zoom to");
                         break;
+
+                    // Ctrl+F12 (Option+F12 also works, in case the Mac sends Ctrl differently)
+                    case Keys.F12 when e.Control || e.Alt:
+                        Arranged(ChainLayout.ArrangeSelection(canvas), "your selection (Ctrl+F12)");
+                        break;
+
+                    case Keys.F12 when e.Shift:
+                        Arranged(ChainLayout.ArrangeChain(canvas, TraceEngine.MaxDepth),
+                            $"whole chain, depth {TraceEngine.DepthLabel(TraceEngine.MaxDepth)} (Shift+F12)");
+                        break;
+
+                    case Keys.F12:
+                        Arranged(ChainLayout.ArrangeChain(canvas, 1), "direct neighbours (F12)");
+                        break;
                 }
             };
+        }
+
+        private static void Arranged(int count, string what)
+        {
+            if (count == 0) { Say("nothing selected to arrange"); return; }
+            Say($"arranged {count} objects: {what}" +
+                (ChainLayout.LastShifted ? ", moved to a free spot" : "") +
+                ". Ctrl+Z to undo, F9 to select the chain and drag it");
         }
 
         private static void Say(string message) => Rhino.RhinoApp.WriteLine("Stream Tracer " + message);

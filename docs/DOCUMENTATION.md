@@ -101,6 +101,9 @@ Click the canvas first so it has keyboard focus. On a Mac you may need to hold `
 | `F7` | Cycle depth limit: **All → 1 → 2 → 3** | Message in Rhino's command line |
 | `F9` | Select every object in the current chain | Command line: `Stream Tracer selected N objects` |
 | `F10` | Zoom the canvas so the whole chain fits on screen | Smooth 0.3-second zoom |
+| `F12` | Arrange the selected component and its direct neighbours into columns | One undo step (Ctrl+Z) |
+| `Shift+F12` | Arrange the whole chain into columns by depth | One undo step (Ctrl+Z) |
+| `Ctrl+F12` | Arrange only the selected objects into columns | One undo step (Ctrl+Z) |
 
 ### 3.3 Depth limit (F7)
 
@@ -131,6 +134,25 @@ F9 selects everything in the current chain (the selection, plus upstream and dow
 F10 fits the whole chain on screen, with some margin around it. Combined with the depth limit, it's a fast way to jump to a component's immediate neighbours in a big definition.
 
 > On Windows, F10 is also the standard key for activating a window's menu bar. If the Grasshopper menu becomes highlighted instead of zooming, click the canvas and press F10 again.
+
+### 3.6b Arrange chain (F12, Shift+F12, Ctrl+F12)
+
+Three keys tidy components into a clean left-to-right flow:
+
+- **Columns:** each box goes in the column after the last thing that feeds it, so inputs (sliders, panels...) are on the far left and results on the right.
+- **Straight wires:** each box sits at the height of what feeds it; boxes with no inputs line up with what they feed. Nothing overlaps.
+- **By parts:** groups of objects that aren't wired to each other get their own band, stacked top to bottom with empty space between them.
+- **Grid:** positions snap to a 10 px grid.
+
+Your selection stays exactly as it was, so you can press another arrange key straight away and it starts from the same component. To drag the arranged chain somewhere else, press `F9` to select it. The command line says which key ran, e.g. `arranged 7 objects: direct neighbours (F12)`.
+
+- **F12: selection + direct neighbours.** The selected component stays where it is. Only it and the components wired *directly* to it are arranged: one step upstream on the left, one step downstream on the right. This ignores the F7 depth setting, so it never grabs half the file.
+- **Shift+F12: the whole chain.** Same as F12 but follows the chain as far as the F7 depth allows (**All** by default, so everything before and after). In a messy file where everything is connected, this can be almost the whole definition.
+- **Ctrl+F12 (or Option+F12): only the selection.** No tracing. Select just the objects you want to tidy (drag a window around them, or Shift-click) and press Ctrl+F12. Only those move, starting where the selection already is. Wires to objects outside the selection are ignored. Handy to tidy a messy file part by part.
+
+F6 direction applies to F12 and Shift+F12: with *Upstream only* just what comes before is arranged, and nothing downstream moves.
+
+> These are the only keys that move things on the canvas. Each press is one undo step, so `Ctrl+Z` puts everything back. If the new layout would land on top of components that aren't being arranged, the whole block (the selected component included) is moved to the nearest free spot (down, up, then right). The zoom never changes; the view only slides if the block ends up off screen; the command line then says *moved to a free spot*. On a Mac you may need `fn` with the F-key, and macOS may use Ctrl+F12 for its own shortcuts (System Settings › Keyboard › Keyboard Shortcuts).
 
 ### 3.7 Turning it off (F8)
 
