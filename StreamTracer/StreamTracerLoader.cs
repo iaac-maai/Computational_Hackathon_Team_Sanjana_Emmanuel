@@ -56,21 +56,23 @@ namespace StreamTracer
 
                     case Keys.F12 when e.Control:
                         int arranged = ChainLayout.ArrangeSelection(canvas);
-                        Say(arranged > 0 ? $"arranged {arranged} selected objects (Ctrl+Z to undo)" : "nothing selected to arrange");
+                        Say(arranged > 0 ? $"arranged {arranged} selected objects {Where()}(Ctrl+Z to undo)" : "nothing selected to arrange");
                         break;
 
                     case Keys.F12 when e.Shift:
                         int all = ChainLayout.ArrangeChain(canvas, TraceEngine.MaxDepth);
-                        Say(all > 0 ? $"arranged the whole chain, {all} objects (depth {TraceEngine.DepthLabel(TraceEngine.MaxDepth)}, Ctrl+Z to undo)" : "nothing selected to arrange");
+                        Say(all > 0 ? $"arranged the whole chain, {all} objects {Where()}(depth {TraceEngine.DepthLabel(TraceEngine.MaxDepth)}, Ctrl+Z to undo)" : "nothing selected to arrange");
                         break;
 
                     case Keys.F12:
                         int near = ChainLayout.ArrangeChain(canvas, 1);
-                        Say(near > 0 ? $"arranged {near} objects: selection + direct neighbours (Ctrl+Z to undo)" : "nothing selected to arrange");
+                        Say(near > 0 ? $"arranged {near} objects: selection + direct neighbours {Where()}(Ctrl+Z to undo)" : "nothing selected to arrange");
                         break;
                 }
             };
         }
+
+        private static string Where() => ChainLayout.LastShifted ? "moved to a free spot " : "";
 
         private static void Say(string message) => Rhino.RhinoApp.WriteLine("Stream Tracer " + message);
     }

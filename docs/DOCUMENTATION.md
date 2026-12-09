@@ -145,7 +145,7 @@ Three keys tidy components into columns. In all of them upstream goes into colum
 
 F6 direction applies to F12 and Shift+F12: with *Upstream only* just what comes before is arranged, and nothing downstream moves.
 
-> These are the only keys that move things on the canvas. Each press is one undo step, so `Ctrl+Z` puts everything back. Arranged boxes can land on top of other components; if that happens, drag the (already selected) objects to a free area. On a Mac you may need `fn` with the F-key, and macOS may use Ctrl+F12 for its own shortcuts (System Settings › Keyboard › Keyboard Shortcuts).
+> These are the only keys that move things on the canvas. Each press is one undo step, so `Ctrl+Z` puts everything back. If the new layout would land on top of components that aren't being arranged, the whole block (the selected component included) is moved to the nearest free spot (down, up, then right) and the view flies there; the command line then says *moved to a free spot*. On a Mac you may need `fn` with the F-key, and macOS may use Ctrl+F12 for its own shortcuts (System Settings › Keyboard › Keyboard Shortcuts).
 
 ### 3.7 Turning it off (F8)
 

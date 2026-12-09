@@ -23,8 +23,8 @@ namespace StreamTracer
     // Both are one undo step, so Ctrl+Z puts everything back.
     public static class ChainLayout
     {
-        private const float GapX = 80f;   // space between columns
-        private const float GapY = 24f;   // space between boxes in one column
+        private const float GapX = 100f;   // space between columns
+        private const float GapY = 30f;   // space between boxes in one column
 
         // ---------- F12 / Shift+F12: arrange the traced chain ----------
         // maxDepth: 1 = only direct neighbours, 0 = the whole chain
@@ -166,12 +166,8 @@ namespace StreamTracer
             for (int k = baseKey - 1; k >= keys.First(); k--)
                 columnLeft[k] = columnLeft[k + 1] - GapX - Width(widths, k);
 
-            // 3. One undo record for the whole move, then move every box.
-            var record = new GH_UndoRecord(undoName);
-            foreach (var obj in objects.Values)
-                record.AddAction(new GH_PivotAction(obj));
-            doc.UndoServer.PushUndoRecord(record);
-
+            // 3. Work out where every box will go, without moving anything yet.
+            var target = new Dictionary<Guid, RectangleF>();
             foreach (var k in keys)
             {
                 var list = columns[k];
@@ -180,19 +176,46 @@ namespace StreamTracer
 
                 foreach (var id in list)
                 {
-                    var att = objects[id].Attributes;
-                    var b = att.Bounds;
-                    // Upstream columns line up on their right edge, the rest on their left edge,
-                    // so the wires between columns are short and even.
-                    float x = k < 0 ? columnLeft[k] + widths[k] - b.Width : columnLeft[k];
-                    if (!(keepAnchor && k == 0))
+                    var b = objects[id].Attributes.Bounds;
+                    if (keepAnchor && k == 0)
+                        target[id] = b; // the selection stays where it is...
+                    else
                     {
-                        att.Pivot = new PointF(att.Pivot.X + (x - b.Left), att.Pivot.Y + (y - b.Top));
-                        att.ExpireLayout();
-                        att.PerformLayout();
+                        // Upstream columns line up on their right edge, the rest on their left edge,
+                        // so the wires between columns are short and even.
+                        float x = k < 0 ? columnLeft[k] + widths[k] - b.Width : columnLeft[k];
+                        target[id] = new RectangleF(x, y, b.Width, b.Height);
                     }
                     y += b.Height + GapY;
                 }
+            }
+
+            // 4. Would the new layout land on top of components that are not being arranged?
+            //    Then move the whole block (selection included) to the nearest free spot.
+            var others = new List<RectangleF>();
+            foreach (var obj in doc.Objects)
+                if (obj is IGH_ActiveObject && obj.Attributes != null && !objects.ContainsKey(obj.InstanceGuid))
+                    others.Add(obj.Attributes.Bounds);
+
+            var offset = FindFreeOffset(target.Values.ToList(), others);
+            LastShifted = offset != PointF.Empty;
+
+            // 5. One undo record for the whole move, then move every box.
+            var record = new GH_UndoRecord(undoName);
+            foreach (var obj in objects.Values)
+                record.AddAction(new GH_PivotAction(obj));
+            doc.UndoServer.PushUndoRecord(record);
+
+            foreach (var pair in target)
+            {
+                var att = objects[pair.Key].Attributes;
+                var b = att.Bounds;
+                float dx = pair.Value.Left + offset.X - b.Left;
+                float dy = pair.Value.Top + offset.Y - b.Top;
+                if (dx == 0f && dy == 0f) continue;
+                att.Pivot = new PointF(att.Pivot.X + dx, att.Pivot.Y + dy);
+                att.ExpireLayout();
+                att.PerformLayout();
             }
 
             // Select the arranged objects so they can be dragged somewhere else in one go.
@@ -202,6 +225,53 @@ namespace StreamTracer
 
             TraceEngine.Invalidate();
             canvas.Refresh();
+
+            // If the block went somewhere else, fly the view there so it's easy to find.
+            if (LastShifted)
+            {
+                try
+                {
+                    var box = Union(objects.Values.Select(o => o.Attributes.Bounds));
+                    box.Inflate(60f, 60f);
+                    new GH_NamedView(canvas.Viewport.ScreenPort, box).SetToViewport(canvas, 300);
+                }
+                catch (Exception) { /* zooming is only a nicety */ }
+            }
+        }
+
+        // True if the last arrange had to move the whole block to a free spot.
+        public static bool LastShifted { get; private set; }
+
+        // Finds how far to move the block so no box overlaps another component.
+        // Empty = it already fits where it is.
+        private static PointF FindFreeOffset(List<RectangleF> block, List<RectangleF> others)
+        {
+            const float Margin = 10f, Step = 40f, Reach = 4000f;
+            var blockBox = Union(block);
+
+            bool Fits(float dx, float dy)
+            {
+                foreach (var t in block)
+                {
+                    var r = new RectangleF(t.X + dx - Margin, t.Y + dy - Margin, t.Width + 2 * Margin, t.Height + 2 * Margin);
+                    foreach (var o in others)
+                        if (r.IntersectsWith(o)) return false;
+                }
+                return true;
+            }
+
+            if (Fits(0, 0)) return PointF.Empty;
+            for (float d = Step; d <= Reach; d += Step)   // down, up, further down, further up...
+            {
+                if (Fits(0, d)) return new PointF(0, d);
+                if (Fits(0, -d)) return new PointF(0, -d);
+            }
+            for (float d = Step; d <= Reach; d += Step)   // then to the right
+                if (Fits(d, 0)) return new PointF(d, 0);
+
+            // Nothing free nearby: just below everything else on the canvas.
+            var all = Union(others);
+            return new PointF(0, all.Bottom + 100f - blockBox.Top);
         }
 
         // The inputs of a component, or the param itself if it's a loose param (slider, panel...)
