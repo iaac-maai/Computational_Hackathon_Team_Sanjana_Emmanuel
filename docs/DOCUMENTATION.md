@@ -102,6 +102,7 @@ Click the canvas first so it has keyboard focus. On a Mac you may need to hold `
 | `F9` | Select every object in the current chain | Command line: `Stream Tracer selected N objects` |
 | `F10` | Zoom the canvas so the whole chain fits on screen | Smooth 0.3-second zoom |
 | `F12` | Arrange the chain into columns by depth, then select it | One undo step (Ctrl+Z) |
+| `Shift+F12` | Arrange only the selected objects into columns | One undo step (Ctrl+Z) |
 
 ### 3.3 Depth limit (F7)
 
@@ -140,6 +141,10 @@ F12 tidies the traced chain into columns by depth. The selected component stays 
 The current direction (F6) and depth (F7) settings apply, so you can arrange just the immediate neighbours.
 
 > F12 is the only key that moves things on the canvas. The whole move is one undo step, so `Ctrl+Z` puts everything back. The arranged boxes can land on top of other components; if that happens, drag the (already selected) chain to a free area.
+
+**Arranging only one side.** Press `F6` until the command line says *Upstream only*, then `F12`: only what comes *before* the selected component is arranged, and nothing downstream moves. *Downstream only* does the opposite.
+
+**Arranging only the selection (Shift+F12).** In a messy file everything is often connected to everything, so F12 moves more than you want. Select just the objects you want to tidy (drag a window around them, or Ctrl/Shift-click) and press `Shift+F12`. Only those objects move: each goes into a column by how many selected steps feed it (inputs on the left, results on the right), starting where the selection already is. Wires to objects outside the selection are ignored for the layout. You can do this part by part: tidy one group, drag it away, select the next group, Shift+F12 again.
 
 ### 3.7 Turning it off (F8)
 
