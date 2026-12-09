@@ -155,16 +155,25 @@ namespace StreamTracer
                 record.AddAction(new GH_PivotAction(obj));
             doc.UndoServer.PushUndoRecord(record);
 
-            foreach (var pair in target)
+            try
             {
-                var att = objects[pair.Key].Attributes;
-                var b = att.Bounds;
-                float dx = pair.Value.Left + offset.X - b.Left;
-                float dy = pair.Value.Top + offset.Y - b.Top;
-                if (dx == 0f && dy == 0f) continue;
-                att.Pivot = new PointF(att.Pivot.X + dx, att.Pivot.Y + dy);
-                att.ExpireLayout();
-                att.PerformLayout();
+                foreach (var pair in target)
+                {
+                    var att = objects[pair.Key].Attributes;
+                    var b = att.Bounds;
+                    float dx = pair.Value.Left + offset.X - b.Left;
+                    float dy = pair.Value.Top + offset.Y - b.Top;
+                    if (dx == 0f && dy == 0f) continue;
+                    att.Pivot = new PointF(att.Pivot.X + dx, att.Pivot.Y + dy);
+                    att.ExpireLayout();
+                    att.PerformLayout();
+                }
+            }
+            catch (Exception ex)
+            {
+                canvas.Refresh();
+                // The undo record is already there, so Ctrl+Z puts every box back.
+                throw new InvalidOperationException(ex.Message + "; some boxes may have moved, press Ctrl+Z to put them back", ex);
             }
 
             // Keep the same selection as before, so pressing another arrange key next starts

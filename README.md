@@ -2,7 +2,7 @@
 
 **See what feeds what in any Grasshopper definition, in one click.**
 
-Stream Tracer is a Grasshopper plugin for Rhino 8. Select any component and its whole chain lights up: everything feeding into it (upstream) in teal, everything it feeds (downstream) in purple, and the rest of the canvas fades back. It answers the two questions that slow down every large script: *"where does this come from?"* and *"what breaks if I change it?"*
+Stream Tracer is a Grasshopper plugin for Rhino 8. Select any component and its whole chain lights up: everything feeding into it (upstream) in blue, everything it feeds (downstream) in purple, and the rest of the canvas fades back. It answers the two questions that slow down every large script: *"where does this come from?"* and *"what breaks if I change it?"*
 
 There's no component to place. Once it's installed, it works on every canvas.
 
@@ -18,6 +18,7 @@ Built by Sanjana and Emmanuel at the IAAC MAAI Computational Hackathon 2026.
 - **Depth limit:** show the whole chain, or only the components 1, 2 or 3 steps away
 - **Direction modes:** both directions, upstream only, or downstream only
 - **Select chain** and **Zoom to chain** with one key each
+- **Arrange:** tidy the selected component's neighbours, its whole chain, or just your selection into a clean left-to-right flow (one undo step)
 - **Works with multiple selections**, clusters, sliders, panels and other standalone parameters
 - **Safe on large files:** results are cached, so panning and zooming stay smooth (tested with about 1,200 components), and loops in the graph can't freeze it
 
@@ -38,22 +39,30 @@ Click any component on the canvas. Click empty canvas to clear the trace.
 | `F7` | Cycle depth limit: All → 1 → 2 → 3 |
 | `F9` | Select the whole traced chain |
 | `F10` | Zoom the canvas to fit the traced chain |
-| `F12` | Arrange the selected component and its direct neighbours into a left-to-right flow. Selection is kept. Ctrl+Z undoes it |
+| `F12` | Arrange the selected component and its direct neighbours (1 step each way) into a left-to-right flow. Selection is kept. Ctrl+Z undoes it |
 | `Shift+F12` | Arrange the whole traced chain into a left-to-right flow (follows F6 direction and F7 depth). Ctrl+Z undoes it |
 | `Ctrl+F12` (or `Option+F12`) | Arrange only the selected objects (inputs left, results right, separate parts in bands). Nothing else moves. Ctrl+Z undoes it |
 
 - The keys only work when the Grasshopper canvas has focus, so click the canvas first.
 - On a Mac you may need to hold `fn` with the F-key.
-- F6, F7, F9 and F10 confirm what they did in Rhino's command line, and F8 shows an on/off badge in the corner of the canvas.
+- F6, F7, F9, F10 and F12 confirm what they did in Rhino's command line, and F8 shows an on/off badge in the corner of the canvas.
+- Stream Tracer never changes your data, wires or results. Only the F12 keys move boxes on the canvas, always as one undo step, so Grasshopper will mark the file as modified.
 
 | Colour | Meaning |
 | --- | --- |
 | Lime glow | The selected component |
-| Teal | Upstream: everything that feeds into the selection |
+| Blue | Upstream: everything that feeds into the selection |
 | Purple | Downstream: everything the selection feeds |
 | Faded | Not connected to the selection |
 
 The full user guide, how it works, and troubleshooting are in **[docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)**.
+
+## Security and privacy
+
+- No network access, no telemetry: nothing is sent or downloaded.
+- No files are read or written, apart from the icon embedded in the plugin.
+- Your data, wires and results are never changed; the F12 keys only move boxes (one undo step).
+- Like every Grasshopper plugin, it runs with Rhino's permissions. The code is open source here, and releases are distributed only through the official Rhino Package Manager. See [DOCUMENTATION.md, section 5.7](docs/DOCUMENTATION.md#57-security-and-privacy).
 
 ## Build from source
 
@@ -88,7 +97,7 @@ StreamTracer/            Plugin source (C#, .NET Framework 4.8, Grasshopper 8)
   TraceRenderer.cs       Draws the highlight, fade, counter and on/off badge
   ChainActions.cs        Select chain (F9) and zoom to chain (F10)
   ChainLayout.cs         Arrange neighbours (F12) / whole chain (Shift+F12) / selection (Ctrl+F12) into columns
-  StreamTracerLoader.cs  Hooks into the canvas when Grasshopper starts; F6, F7, F9, F10 keys
+  StreamTracerLoader.cs  Hooks into the canvas when Grasshopper starts; F6, F7, F9, F10, F12 keys
   StreamTracerInfo.cs    Plugin name, version, author, icon
   manifest.yml           Package Manager listing
   Resources/             Icons (24 px for Grasshopper, 128 px for the Package Manager)

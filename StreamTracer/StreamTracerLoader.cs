@@ -31,42 +31,50 @@ namespace StreamTracer
             // F6 direction, F7 depth, F9 select chain, F10 zoom to chain, F12 arrange neighbours, Shift+F12 arrange whole chain, Ctrl+F12 arrange selection (F8 on/off lives in TraceRenderer)
             canvas.KeyDown += (s, e) =>
             {
-                switch (e.KeyCode)
+                // Never let a key press throw into Grasshopper: report it on the command line instead.
+                try
                 {
-                    case Keys.F6:
-                        var dir = TraceEngine.CycleDirection();
-                        Say("direction: " + TraceEngine.DirectionLabel(dir));
-                        canvas.Refresh();
-                        break;
+                    switch (e.KeyCode)
+                    {
+                        case Keys.F6:
+                            var dir = TraceEngine.CycleDirection();
+                            Say("direction: " + TraceEngine.DirectionLabel(dir));
+                            canvas.Refresh();
+                            break;
 
-                    case Keys.F7:
-                        int depth = TraceEngine.CycleDepth();
-                        Say("depth: " + TraceEngine.DepthLabel(depth));
-                        canvas.Refresh();
-                        break;
+                        case Keys.F7:
+                            int depth = TraceEngine.CycleDepth();
+                            Say("depth: " + TraceEngine.DepthLabel(depth));
+                            canvas.Refresh();
+                            break;
 
-                    case Keys.F9:
-                        int n = ChainActions.SelectChain(canvas);
-                        Say(n > 0 ? $"selected {n} objects" : "nothing selected to trace");
-                        break;
+                        case Keys.F9:
+                            int n = ChainActions.SelectChain(canvas);
+                            Say(n > 0 ? $"selected {n} objects" : "nothing selected to trace");
+                            break;
 
-                    case Keys.F10:
-                        if (!ChainActions.ZoomToChain(canvas)) Say("nothing selected to zoom to");
-                        break;
+                        case Keys.F10:
+                            if (!ChainActions.ZoomToChain(canvas)) Say("nothing selected to zoom to");
+                            break;
 
-                    // Ctrl+F12 (Option+F12 also works, in case the Mac sends Ctrl differently)
-                    case Keys.F12 when e.Control || e.Alt:
-                        Arranged(ChainLayout.ArrangeSelection(canvas), "your selection (Ctrl+F12)");
-                        break;
+                        // Ctrl+F12 (Option+F12 also works, in case the Mac sends Ctrl differently)
+                        case Keys.F12 when e.Control || e.Alt:
+                            Arranged(ChainLayout.ArrangeSelection(canvas), "your selection (Ctrl+F12)");
+                            break;
 
-                    case Keys.F12 when e.Shift:
-                        Arranged(ChainLayout.ArrangeChain(canvas, TraceEngine.MaxDepth),
-                            $"whole chain, depth {TraceEngine.DepthLabel(TraceEngine.MaxDepth)} (Shift+F12)");
-                        break;
+                        case Keys.F12 when e.Shift:
+                            Arranged(ChainLayout.ArrangeChain(canvas, TraceEngine.MaxDepth),
+                                $"whole chain, depth {TraceEngine.DepthLabel(TraceEngine.MaxDepth)} (Shift+F12)");
+                            break;
 
-                    case Keys.F12:
-                        Arranged(ChainLayout.ArrangeChain(canvas, 1), "direct neighbours (F12)");
-                        break;
+                        case Keys.F12:
+                            Arranged(ChainLayout.ArrangeChain(canvas, 1), "direct neighbours (F12)");
+                            break;
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    Say("something went wrong (" + ex.Message + ")" + (ex.Message.Contains("Ctrl+Z") ? "" : ", nothing else was changed"));
                 }
             };
         }

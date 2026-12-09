@@ -10,7 +10,7 @@ namespace StreamTracer
         private static Bitmap _icon;
 
         public override string Name => "Stream Tracer";
-        public override string Version => "0.1.2";
+        public override string Version => "0.1.3";
         public override Bitmap Icon => _icon ?? (_icon = LoadIcon());
         public override string Description =>
             "Select a component: everything upstream lights up blue, everything downstream purple, the rest fades. " +

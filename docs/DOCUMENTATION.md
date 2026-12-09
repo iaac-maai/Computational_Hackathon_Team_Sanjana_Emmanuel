@@ -1,6 +1,6 @@
 # Stream Tracer: Documentation
 
-Version 0.1.0 · Rhino 8 · Grasshopper 1
+Version 0.1.3 · Rhino 8 · Grasshopper 1
 
 This document covers how to install and use Stream Tracer, how it works inside, and how to change, test and release it. For a quick overview, see the [README](../README.md).
 
@@ -33,6 +33,8 @@ Stream Tracer does that for you. When you select a component, it:
 - redraws those chains in colour and fades everything else
 
 It runs as a canvas add-on rather than a component. It loads when Grasshopper starts and works on any definition you open.
+
+Stream Tracer never changes your data, wires or results. The only keys that change anything are the arrange keys (`F12`, `Shift+F12`, `Ctrl+F12` / `Option+F12`): they move boxes on the canvas, always as one undo step, and Grasshopper then marks the file as modified.
 
 ---
 
@@ -77,7 +79,7 @@ Click any component. Stream Tracer immediately shows:
 | What you see | Meaning |
 | --- | --- |
 | Lime glow around the component | Your selection |
-| Teal wires and outlines | **Upstream**: everything that feeds into the selection, directly or indirectly |
+| Blue wires and outlines | **Upstream**: everything that feeds into the selection, directly or indirectly |
 | Purple wires and outlines | **Downstream**: everything that uses the selection's output, directly or indirectly |
 | Faded components, groups and wires | Not connected to the selection |
 | Dark counter badge under the selection | How many components are upstream and downstream, for example `12 UP │ 5 DOWN` |
@@ -99,11 +101,11 @@ Click the canvas first so it has keyboard focus. On a Mac you may need to hold `
 | `F8` | Turn the tracer on or off | Badge in the bottom-right corner for 2 seconds |
 | `F6` | Cycle direction: **Both → Upstream only → Downstream only** | Message in Rhino's command line |
 | `F7` | Cycle depth limit: **All → 1 → 2 → 3** | Message in Rhino's command line |
-| `F9` | Select every object in the current chain | Command line: `Stream Tracer selected N objects` |
+| `F9` | Select every object in the current chain (use it to drag an arranged chain) | Command line: `Stream Tracer selected N objects` |
 | `F10` | Zoom the canvas so the whole chain fits on screen | Smooth 0.3-second zoom |
-| `F12` | Arrange the selected component and its direct neighbours into columns | One undo step (Ctrl+Z) |
-| `Shift+F12` | Arrange the whole chain into columns by depth | One undo step (Ctrl+Z) |
-| `Ctrl+F12` | Arrange only the selected objects into columns | One undo step (Ctrl+Z) |
+| `F12` | Arrange the selected component and its direct neighbours (1 step each way) into a left-to-right flow | Command line: `... direct neighbours (F12)`. One undo step |
+| `Shift+F12` | Arrange the whole chain (follows F6 direction and F7 depth) | Command line: `... whole chain, depth All (Shift+F12)`. One undo step |
+| `Ctrl+F12` or `Option+F12` | Arrange only the selected objects | Command line: `... your selection (Ctrl+F12)`. One undo step |
 
 ### 3.3 Depth limit (F7)
 
@@ -117,7 +119,7 @@ Depth is counted separately in each direction, and each component is placed at i
 
 ### 3.4 Direction (F6)
 
-- **Both** (default): teal and purple
+- **Both** (default): blue and purple
 - **Upstream only**: "where does this come from?" Useful for finding the source of a wrong value.
 - **Downstream only**: "what does this affect?" Useful before you change or delete something.
 
@@ -189,7 +191,7 @@ Grasshopper starts
 StreamTracerLoader (GH_AssemblyPriority)
    │  waits for the canvas, then:
    ├── TraceRenderer.Attach(canvas)   paint hooks + F8
-   └── canvas.KeyDown                 F6, F7, F9, F10
+   └── canvas.KeyDown                 F6, F7, F9, F10, F12 (+Shift / Ctrl)
                                           │
                                           ▼
 Every canvas repaint ──► TraceRenderer ──► TraceEngine.Trace(document)
@@ -201,6 +203,7 @@ Every canvas repaint ──► TraceRenderer ──► TraceEngine.Trace(documen
                draws fade, coloured wires, outlines, counter, badge
 
 F9 / F10 ──► ChainActions ──► TraceEngine.Trace(document) ──► select / zoom
+F12 (+Shift / Ctrl) ──► ChainLayout ──► columns ──► free-spot check ──► one undo record ──► move boxes
 ```
 
 `TraceResult` is the only shared structure. The engine fills it, and the renderer and actions only read it.
@@ -234,12 +237,12 @@ The canvas repaints many times per second while you pan or zoom, but the chain o
 
 Grasshopper paints in this order: background → groups → wires → objects. Stream Tracer adds two steps:
 
-1. **After wires** (`CanvasPostPaintWires`): get the trace, cover the visible canvas with a semi-transparent layer in the canvas background colour (which fades groups and all wires), then redraw each chain wire on top in teal or purple using Grasshopper's own wire shape (`GH_Painter.ConnectionPath`).
-2. **After objects** (`CanvasPostPaintObjects`): for every object, draw a lime glow around selected ones, a rounded teal or purple outline around chain members, or a fade rectangle over everything else. Then draw the counter badge.
+1. **After wires** (`CanvasPostPaintWires`): get the trace, cover the visible canvas with a semi-transparent layer in the canvas background colour (which fades groups and all wires), then redraw each chain wire on top in blue or purple using Grasshopper's own wire shape (`GH_Painter.ConnectionPath`).
+2. **After objects** (`CanvasPostPaintObjects`): for every object, draw a lime glow around selected ones, a rounded blue or purple outline around chain members, or a fade rectangle over everything else. Then draw the counter badge.
 
 The **counter** and the **on/off badge** are drawn in screen pixels rather than canvas units, so they stay the same readable size at any zoom level. The counter sits below the selection, moves above it if there's no room, and is skipped entirely if it would be clipped or cover the component.
 
-On **dark canvases** (background brightness below 40%), upstream wires and outlines get an extra light-grey edge so the dark teal stays visible.
+On **dark canvases** (background brightness below 40%), upstream wires and outlines get an extra light-grey edge so the dark blue stays visible.
 
 ### 5.6 Failure safety
 
@@ -247,6 +250,16 @@ A plugin that throws during painting can break the whole canvas, so:
 
 - the trace is wrapped in `try/catch`, and if an object misbehaves, whatever was found so far is drawn
 - each drawing step (wires, objects, counter, badge) runs inside `Safe(...)`. If a step throws once, for example because a drawing feature is missing on Rhino for Mac, that step is turned off for the rest of the session and a message is printed to Rhino's command line. The rest of Stream Tracer keeps working.
+- every key press runs inside `try/catch`. If a key fails, Rhino's command line says `Stream Tracer something went wrong (...)` and nothing else happens. If an arrange fails halfway, the undo record is already saved, so `Ctrl+Z` puts every box back.
+
+### 5.7 Security and privacy
+
+- **No network.** The plugin contains no network code: it sends nothing and downloads nothing. There is no telemetry or usage tracking.
+- **No files.** It doesn't read or write files, settings or the registry. The only resource it loads is its own icon, embedded inside the `.gha`.
+- **Doesn't change your data.** Tracing only reads the wiring and draws on top of the canvas. The arrange keys (`F12`, `Shift+F12`, `Ctrl+F12` / `Option+F12`) only move boxes, as one undo step; values, wires and geometry are never touched.
+- **Same permissions as Rhino.** Like every Grasshopper plugin, a `.gha` runs inside Rhino with Rhino's permissions, so only install plugins from sources you trust. The `.gha` isn't code-signed (Grasshopper doesn't require it, and almost no plugins are).
+- **Open source.** All the code is in this repository, so anyone can check what it does.
+- **Official distribution.** Releases are published only through the official Rhino Package Manager (`yak.rhino3d.com`), where only the package owners' Rhino accounts can publish new versions. Owners can be listed with `yak owner list StreamTracer`.
 
 ---
 
@@ -287,9 +300,19 @@ A plugin that throws during painting can break the whole canvas, so:
 | `SelectChain(GH_Canvas)` | Selects every object in the current chain and deselects the rest. Returns the count. |
 | `ZoomToChain(GH_Canvas)` | Animates the view to the chain's bounding box plus padding. Returns `false` if there's nothing to zoom to. |
 
+### ChainLayout.cs
+
+| Member | Description |
+| --- | --- |
+| `ArrangeChain(GH_Canvas, int maxDepth)` | Arranges the traced chain. `F12` passes `1` (direct neighbours), `Shift+F12` passes the current F7 depth. The selection is kept. |
+| `ArrangeSelection(GH_Canvas)` | Arranges only the selected components and params (`Ctrl+F12` / `Option+F12`). |
+| `LastShifted` | `true` if the last arrange moved the block to a free spot. |
+
+Layout steps: split into parts (islands of wired-together objects) → columns by longest chain of inputs → order columns to reduce crossings → heights follow the inputs → snap to a 10 px grid → keep the selected component in place → if anything would overlap other components, move the whole block to the nearest free spot → one `GH_UndoRecord` of `GH_PivotAction`s → move the boxes. Spacing constants `GapX`, `GapY`, `GapPart` and `Grid` are at the top of the file.
+
 ### StreamTracerLoader.cs
 
-Start-up hook (`GH_AssemblyPriority`). Attaches the renderer and handles `F6`, `F7`, `F9` and `F10`, writing feedback to Rhino's command line.
+Start-up hook (`GH_AssemblyPriority`). Attaches the renderer and handles `F6`, `F7`, `F9`, `F10` and `F12` (with Shift / Ctrl / Option), writing feedback to Rhino's command line. Every key press is wrapped in `try/catch`.
 
 ### StreamTracerInfo.cs
 
@@ -305,7 +328,7 @@ All visual settings are constants at the top of `TraceRenderer.cs`:
 
 | Setting | Current value | Effect |
 | --- | --- | --- |
-| `UpColor` | `(0, 91, 120)` dark teal | Upstream wires and outlines |
+| `UpColor` | `(0, 91, 120)` dark blue | Upstream wires and outlines |
 | `DownColor` | `(66, 22, 94)` dark purple | Downstream wires and outlines |
 | `SelectedColor` / `GlowColor` | `(198, 255, 52)` lime | Selection outline and glow |
 | `FadeAlpha` | `179` | Fade strength: 0 = none, 255 = unrelated objects disappear |
@@ -313,10 +336,10 @@ All visual settings are constants at the top of `TraceRenderer.cs`:
 | `OutlineWidth` | `2.5` | Thickness of chain outlines |
 | `CornerRadius` | `5` | Roundness of outlines |
 | `CounterFontSize` / `CounterHeight` | `12` / `30` | Counter badge size, in screen pixels |
-| `CounterUpColor` / `CounterDownColor` | light teal / light purple | Dots in the counter badge |
+| `CounterUpColor` / `CounterDownColor` | light blue / light purple | Dots in the counter badge |
 | `NoticeDuration` | `2000` ms | How long the on/off badge stays visible |
 
-**Changing keys:** `F8` is handled in `TraceRenderer.Attach`. `F6`, `F7`, `F9` and `F10` are in the `switch` in `StreamTracerLoader.OnCanvasCreated`. Replace the `Keys.F…` values. Avoid keys that Grasshopper or Rhino already use.
+**Changing keys:** `F8` is handled in `TraceRenderer.Attach`. `F6`, `F7`, `F9`, `F10` and `F12` are in the `switch` in `StreamTracerLoader.OnCanvasCreated`. Replace the `Keys.F…` values. Avoid keys that Grasshopper or Rhino already use.
 
 **Changing depth steps:** edit `TraceEngine.DepthSteps`, for example `{ 0, 1, 2, 3, 5, 10 }`. `0` must stay first, since it means All.
 
@@ -334,7 +357,7 @@ All visual settings are constants at the top of `TraceRenderer.cs`:
 
 1. Open Grasshopper with a new, empty file.
 2. In Rhino, type `ScriptEditor`, open `tools/make_big_test_file.py` and press **Run**.
-3. Select any component and pan or zoom. It should stay smooth. Try `F6`, `F7`, `F9` and `F10` too.
+3. Select any component and pan or zoom. It should stay smooth. Try `F6`, `F7`, `F9`, `F10` and `F12` too.
 
 **Checklist before a release**
 
@@ -345,6 +368,7 @@ All visual settings are constants at the top of `TraceRenderer.cs`:
 - [ ] Counter stays readable when zoomed far in and far out
 - [ ] Selecting a cluster, a slider and a panel each works
 - [ ] A definition with a loop doesn't freeze
+- [ ] `F12`, `Shift+F12` and `Ctrl+F12` each arrange something different, and `Ctrl+Z` undoes each one
 - [ ] Installed from `_PackageManager` on a clean machine
 
 ---
@@ -386,7 +410,7 @@ The project compiles against the first Rhino 8 release of Grasshopper (`8.0.2330
    yak push <file>.yak
    ```
    To try a package without publishing it, push to the test server first: `yak push --source https://test.yak.rhino3d.com <file>.yak`.
-5. Install from `_PackageManager` on a clean machine to confirm, then tag the release in Git (`git tag v0.1.1 && git push --tags`).
+5. Install from `_PackageManager` on a clean machine to confirm, then tag the release in Git (`git tag v0.1.3 && git push --tags`).
 
 A version number can only be published once, so always raise it before pushing.
 
@@ -404,6 +428,8 @@ A version number can only be published once, so always raise it before pushing.
 | The counter badge doesn't appear | It's hidden when there's no room to draw it without clipping or covering the selection. Zoom out slightly or pan so the selection isn't at the edge of the window. |
 | Rhino shows "Stream Tracer: a drawing step failed and was turned off" | One drawing feature isn't supported on this system (most often on Mac). The rest keeps working. Restart Rhino to try again, and please report it with the message text. |
 | The trace looks out of date after a change | Click the component again. If it persists, please report the steps, since document changes should refresh it automatically. |
+| Ctrl+F12 does nothing on a Mac | macOS may use that shortcut. Use `Option+F12`, or free it in System Settings › Keyboard › Keyboard Shortcuts. |
+| Rhino says "Stream Tracer something went wrong (...)" | A key hit something unexpected and stopped safely. If it mentions Ctrl+Z, press Ctrl+Z to put the boxes back. Please report the message. |
 | A connection I expected isn't traced | See [Known limitations](#11-known-limitations): connections without a real wire (some "wireless" plugins) can't be followed. |
 
 ---
@@ -416,6 +442,7 @@ A version number can only be published once, so always raise it before pushing.
 - **Settings reset on restart.** On/off, direction and depth always start as On, Both and All.
 - **One counter.** With several components selected, the counter appears under the first one only and shows combined totals.
 - **F9 replaces the selection.** After selecting a chain, the trace expands to that whole chain (see [3.5](#35-select-chain-f9)).
+- **Arranging is automatic, not hand-made.** It reads left to right and by parts, but it won't match a definition arranged by hand, and groups and scribbles aren't moved.
 - **Keyboard only.** There's no menu or right-click entry for the settings yet.
 
 ---
@@ -435,6 +462,21 @@ Ideas for future versions:
 ---
 
 ## 13. Changelog
+
+### 0.1.3
+
+- Every key press is protected: if something unexpected happens, Rhino's command line says so instead of Grasshopper showing an error
+- Documentation: security and privacy section, arrange keys, changelog
+
+### 0.1.2
+
+- `F12` arranges the selected component and its direct neighbours, `Shift+F12` the whole chain, `Ctrl+F12` / `Option+F12` only the selection
+- Left-to-right layout by data flow, split into parts, snapped to a 10 px grid, one undo step
+- Moves the block to a free spot instead of overlapping other components; the view only pans, never zooms
+
+### 0.1.1
+
+- Description and icon: upstream blue, downstream purple
 
 ### 0.1.0: first release
 
