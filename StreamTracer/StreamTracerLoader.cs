@@ -28,7 +28,7 @@ namespace StreamTracer
             _hooked = true;
             Renderer.Attach(canvas);
 
-            // F6 direction, F7 depth, F9 select chain, F10 zoom to chain, F12 arrange chain, Shift+F12 arrange selection (F8 on/off lives in TraceRenderer)
+            // F6 direction, F7 depth, F9 select chain, F10 zoom to chain, F12 arrange neighbours, Shift+F12 arrange whole chain, Ctrl+F12 arrange selection (F8 on/off lives in TraceRenderer)
             canvas.KeyDown += (s, e) =>
             {
                 switch (e.KeyCode)
@@ -54,14 +54,19 @@ namespace StreamTracer
                         if (!ChainActions.ZoomToChain(canvas)) Say("nothing selected to zoom to");
                         break;
 
-                    case Keys.F12 when e.Shift:
+                    case Keys.F12 when e.Control:
                         int arranged = ChainLayout.ArrangeSelection(canvas);
                         Say(arranged > 0 ? $"arranged {arranged} selected objects (Ctrl+Z to undo)" : "nothing selected to arrange");
                         break;
 
+                    case Keys.F12 when e.Shift:
+                        int all = ChainLayout.ArrangeChain(canvas, TraceEngine.MaxDepth);
+                        Say(all > 0 ? $"arranged the whole chain, {all} objects (depth {TraceEngine.DepthLabel(TraceEngine.MaxDepth)}, Ctrl+Z to undo)" : "nothing selected to arrange");
+                        break;
+
                     case Keys.F12:
-                        int moved = ChainLayout.ArrangeChain(canvas);
-                        Say(moved > 0 ? $"arranged {moved} objects (Ctrl+Z to undo)" : "nothing selected to arrange");
+                        int near = ChainLayout.ArrangeChain(canvas, 1);
+                        Say(near > 0 ? $"arranged {near} objects: selection + direct neighbours (Ctrl+Z to undo)" : "nothing selected to arrange");
                         break;
                 }
             };

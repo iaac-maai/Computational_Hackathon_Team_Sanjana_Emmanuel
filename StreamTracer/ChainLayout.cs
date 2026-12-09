@@ -9,12 +9,14 @@ using Grasshopper.Kernel.Undo.Actions;
 
 namespace StreamTracer
 {
-    // F12: tidies up the traced chain into columns by depth.
+    // F12: tidies up the selected component and its direct neighbours (1 step each way).
+    // Shift+F12: the same for the whole traced chain (depth = the F7 setting, "All" by default).
+    // Both put the chain into columns by depth.
     // Upstream goes to the left (ring 1 next to the selection, ring 2 further left...),
     // downstream goes to the right. The selected component stays where it is.
     // F6 / F7 apply, so with "Upstream only" F12 arranges only what comes before.
     //
-    // Shift+F12: arranges ONLY the selected objects (no tracing). Each one goes in a column
+    // Ctrl+F12: arranges ONLY the selected objects (no tracing). Each one goes in a column
     // by how many selected steps come before it (sources on the left), starting where the
     // selection already is. Nothing outside the selection moves.
     //
@@ -24,13 +26,14 @@ namespace StreamTracer
         private const float GapX = 80f;   // space between columns
         private const float GapY = 24f;   // space between boxes in one column
 
-        // ---------- F12: arrange the traced chain ----------
-        public static int ArrangeChain(GH_Canvas canvas)
+        // ---------- F12 / Shift+F12: arrange the traced chain ----------
+        // maxDepth: 1 = only direct neighbours, 0 = the whole chain
+        public static int ArrangeChain(GH_Canvas canvas, int maxDepth)
         {
             var doc = canvas?.Document;
             if (doc == null) return 0;
 
-            var r = TraceEngine.Trace(doc);
+            var r = TraceEngine.Trace(doc, maxDepth, TraceEngine.Direction);
             if (r.IsEmpty) return 0;
 
             // Put every object of the chain in a column (its "ring").
@@ -69,7 +72,7 @@ namespace StreamTracer
             return objects.Count;
         }
 
-        // ---------- Shift+F12: arrange only the selection ----------
+        // ---------- Ctrl+F12: arrange only the selection ----------
         public static int ArrangeSelection(GH_Canvas canvas)
         {
             var doc = canvas?.Document;

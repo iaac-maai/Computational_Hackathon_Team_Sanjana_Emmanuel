@@ -38,8 +38,9 @@ Click any component on the canvas. Click empty canvas to clear the trace.
 | `F7` | Cycle depth limit: All → 1 → 2 → 3 |
 | `F9` | Select the whole traced chain |
 | `F10` | Zoom the canvas to fit the traced chain |
-| `F12` | Arrange the traced chain into columns by depth (upstream left, downstream right). Ctrl+Z undoes it |
-| `Shift+F12` | Arrange only the selected objects into columns (inputs left, outputs right). Nothing else moves. Ctrl+Z undoes it |
+| `F12` | Arrange the selected component and its direct neighbours (1 step upstream on the left, 1 step downstream on the right). Ctrl+Z undoes it |
+| `Shift+F12` | Arrange the whole traced chain into columns by depth (follows F6 direction and F7 depth). Ctrl+Z undoes it |
+| `Ctrl+F12` | Arrange only the selected objects into columns (inputs left, outputs right). Nothing else moves. Ctrl+Z undoes it |
 
 - The keys only work when the Grasshopper canvas has focus, so click the canvas first.
 - On a Mac you may need to hold `fn` with the F-key.
@@ -86,7 +87,7 @@ StreamTracer/            Plugin source (C#, .NET Framework 4.8, Grasshopper 8)
   TraceEngine.cs         Finds the chain: graph walk, depth, direction, caching
   TraceRenderer.cs       Draws the highlight, fade, counter and on/off badge
   ChainActions.cs        Select chain (F9) and zoom to chain (F10)
-  ChainLayout.cs         Arrange chain (F12) / selection (Shift+F12) into columns
+  ChainLayout.cs         Arrange neighbours (F12) / whole chain (Shift+F12) / selection (Ctrl+F12) into columns
   StreamTracerLoader.cs  Hooks into the canvas when Grasshopper starts; F6, F7, F9, F10 keys
   StreamTracerInfo.cs    Plugin name, version, author, icon
   manifest.yml           Package Manager listing
