@@ -60,7 +60,7 @@ namespace StreamTracer
                 AddEdge(edges, objects, Owner(w.From), Owner(w.To));
 
             var anchor = r.Selected.FirstOrDefault(objects.ContainsKey);
-            Layout(canvas, doc, objects, edges, anchor, "Arrange chain");
+            Layout(canvas, doc, objects, edges, anchor, "Arrange chain", keepSelected: r.Selected);
             return objects.Count;
         }
 
@@ -83,7 +83,7 @@ namespace StreamTracer
                     foreach (var src in p.Sources)
                         AddEdge(edges, objects, Owner(src), obj.InstanceGuid);
 
-            Layout(canvas, doc, objects, edges, Guid.Empty, "Arrange selection");
+            Layout(canvas, doc, objects, edges, Guid.Empty, "Arrange selection", keepSelected: objects.Keys);
             return objects.Count;
         }
 
@@ -92,7 +92,7 @@ namespace StreamTracer
         // starts at the current top-left corner of the objects.
         private static void Layout(GH_Canvas canvas, GH_Document doc,
             Dictionary<Guid, IGH_DocumentObject> objects, List<(Guid from, Guid to)> edges,
-            Guid anchor, string undoName)
+            Guid anchor, string undoName, IEnumerable<Guid> keepSelected)
         {
             var bounds = objects.ToDictionary(o => o.Key, o => o.Value.Attributes.Bounds);
             var preds = objects.Keys.ToDictionary(k => k, k => new List<Guid>());
@@ -167,24 +167,34 @@ namespace StreamTracer
                 att.PerformLayout();
             }
 
-            // Select the arranged objects so they can be dragged somewhere else in one go.
+            // Keep the same selection as before, so pressing another arrange key next starts
+            // from the same component (F9 selects the whole chain if you want to drag it).
+            var keep = new HashSet<Guid>(keepSelected);
             foreach (var obj in doc.Objects)
                 if (obj.Attributes != null)
-                    obj.Attributes.Selected = objects.ContainsKey(obj.InstanceGuid);
+                    obj.Attributes.Selected = keep.Contains(obj.InstanceGuid);
 
             TraceEngine.Invalidate();
             canvas.Refresh();
 
-            // If the block went somewhere else, fly the view there so it's easy to find.
+            // If the block went somewhere else and is now (partly) off screen, slide the view
+            // there without changing the zoom.
             if (LastShifted)
             {
                 try
                 {
                     var box = Union(objects.Values.Select(o => o.Attributes.Bounds));
-                    box.Inflate(60f, 60f);
-                    new GH_NamedView(canvas.Viewport.ScreenPort, box).SetToViewport(canvas, 300);
+                    var seen = canvas.Viewport.VisibleRegion;
+                    if (!seen.Contains(box))
+                    {
+                        var view = new RectangleF(
+                            box.Left + box.Width / 2f - seen.Width / 2f,
+                            box.Top + box.Height / 2f - seen.Height / 2f,
+                            seen.Width, seen.Height);
+                        new GH_NamedView(canvas.Viewport.ScreenPort, view).SetToViewport(canvas, 300);
+                    }
                 }
-                catch (Exception) { /* zooming is only a nicety */ }
+                catch (Exception) { /* moving the view is only a nicety */ }
             }
         }
 

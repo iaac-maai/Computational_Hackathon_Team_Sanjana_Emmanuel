@@ -144,15 +144,15 @@ Three keys tidy components into a clean left-to-right flow:
 - **By parts:** groups of objects that aren't wired to each other get their own band, stacked top to bottom with empty space between them.
 - **Grid:** positions snap to a 10 px grid.
 
-Afterwards the arranged objects are selected, so you can drag them somewhere else in one go.
+Your selection stays exactly as it was, so you can press another arrange key straight away and it starts from the same component. To drag the arranged chain somewhere else, press `F9` to select it. The command line says which key ran, e.g. `arranged 7 objects: direct neighbours (F12)`.
 
 - **F12: selection + direct neighbours.** The selected component stays where it is. Only it and the components wired *directly* to it are arranged: one step upstream on the left, one step downstream on the right. This ignores the F7 depth setting, so it never grabs half the file.
 - **Shift+F12: the whole chain.** Same as F12 but follows the chain as far as the F7 depth allows (**All** by default, so everything before and after). In a messy file where everything is connected, this can be almost the whole definition.
-- **Ctrl+F12: only the selection.** No tracing. Select just the objects you want to tidy (drag a window around them, or Shift-click) and press Ctrl+F12. Only those move, starting where the selection already is. Wires to objects outside the selection are ignored. Handy to tidy a messy file part by part.
+- **Ctrl+F12 (or Option+F12): only the selection.** No tracing. Select just the objects you want to tidy (drag a window around them, or Shift-click) and press Ctrl+F12. Only those move, starting where the selection already is. Wires to objects outside the selection are ignored. Handy to tidy a messy file part by part.
 
 F6 direction applies to F12 and Shift+F12: with *Upstream only* just what comes before is arranged, and nothing downstream moves.
 
-> These are the only keys that move things on the canvas. Each press is one undo step, so `Ctrl+Z` puts everything back. If the new layout would land on top of components that aren't being arranged, the whole block (the selected component included) is moved to the nearest free spot (down, up, then right) and the view flies there; the command line then says *moved to a free spot*. On a Mac you may need `fn` with the F-key, and macOS may use Ctrl+F12 for its own shortcuts (System Settings › Keyboard › Keyboard Shortcuts).
+> These are the only keys that move things on the canvas. Each press is one undo step, so `Ctrl+Z` puts everything back. If the new layout would land on top of components that aren't being arranged, the whole block (the selected component included) is moved to the nearest free spot (down, up, then right). The zoom never changes; the view only slides if the block ends up off screen; the command line then says *moved to a free spot*. On a Mac you may need `fn` with the F-key, and macOS may use Ctrl+F12 for its own shortcuts (System Settings › Keyboard › Keyboard Shortcuts).
 
 ### 3.7 Turning it off (F8)
 
