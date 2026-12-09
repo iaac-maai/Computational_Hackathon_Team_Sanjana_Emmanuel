@@ -9,22 +9,32 @@ using Grasshopper.Kernel.Undo.Actions;
 
 namespace StreamTracer
 {
-    // F12: tidies up the selected component and its direct neighbours (1 step each way).
-    // Shift+F12: the same for the whole traced chain (depth = the F7 setting, "All" by default).
-    // Both put the chain into columns by depth.
-    // Upstream goes to the left (ring 1 next to the selection, ring 2 further left...),
-    // downstream goes to the right. The selected component stays where it is.
-    // F6 / F7 apply, so with "Upstream only" F12 arranges only what comes before.
+    // Tidies components into a left-to-right flow, like a hand-made clean definition:
+    //   F12        the selected component + its direct neighbours (1 step each way)
+    //   Shift+F12  the whole traced chain (depth = the F7 setting, "All" by default)
+    //   Ctrl+F12   only the selected objects (no tracing)
+    // F6 direction applies to F12 and Shift+F12.
     //
-    // Ctrl+F12: arranges ONLY the selected objects (no tracing). Each one goes in a column
-    // by how many selected steps come before it (sources on the left), starting where the
-    // selection already is. Nothing outside the selection moves.
-    //
-    // Both are one undo step, so Ctrl+Z puts everything back.
+    // How the layout works:
+    //   - Parts: objects that are wired together form a "part"; each part gets its own band,
+    //     and the bands are stacked top to bottom with empty space between them.
+    //   - Columns: inside a part, each box goes in the column after the last thing that feeds it,
+    //     so inputs (sliders, panels...) are on the far left and results on the right.
+    //   - Heights: each box sits at the height of what feeds it, so wires run almost straight.
+    //     Boxes with no inputs line up with what they feed.
+    //   - Everything snaps to a 10 px grid.
+    //   - The selected component stays put (F12 / Shift+F12) unless the result would land on
+    //     top of other components; then the whole block moves to the nearest free spot.
+    // Every arrange is one undo step, so Ctrl+Z puts everything back.
     public static class ChainLayout
     {
-        private const float GapX = 100f;   // space between columns
-        private const float GapY = 30f;   // space between boxes in one column
+        private const float GapX = 120f;     // space between columns
+        private const float GapY = 20f;      // space between boxes in one column
+        private const float GapPart = 120f;  // space between parts (bands)
+        private const float Grid = 10f;      // snap positions to this grid
+
+        // True if the last arrange had to move the whole block to a free spot.
+        public static bool LastShifted { get; private set; }
 
         // ---------- F12 / Shift+F12: arrange the traced chain ----------
         // maxDepth: 1 = only direct neighbours, 0 = the whole chain
@@ -36,39 +46,21 @@ namespace StreamTracer
             var r = TraceEngine.Trace(doc, maxDepth, TraceEngine.Direction);
             if (r.IsEmpty) return 0;
 
-            // Put every object of the chain in a column (its "ring").
-            var column = new Dictionary<Guid, int>();
-            foreach (var id in r.Selected) column[id] = 0;
-            foreach (var id in r.Upstream)
-            {
-                if (column.ContainsKey(id)) continue;
-                int up = r.UpstreamDepth.TryGetValue(id, out var u) ? u : 1;
-                // Found both ways (a loop, or several selected)? Use the closer side.
-                if (r.Downstream.Contains(id) && r.DownstreamDepth.TryGetValue(id, out var d) && d < up)
-                    column[id] = d;
-                else
-                    column[id] = -up;
-            }
-            foreach (var id in r.Downstream)
-            {
-                if (column.ContainsKey(id)) continue;
-                column[id] = r.DownstreamDepth.TryGetValue(id, out var d) ? d : 1;
-            }
-
-            // The real canvas objects, skipping anything without a box
             var objects = new Dictionary<Guid, IGH_DocumentObject>();
-            foreach (var id in column.Keys)
+            foreach (var id in r.Selected.Concat(r.Upstream).Concat(r.Downstream))
             {
+                if (objects.ContainsKey(id)) continue;
                 var obj = doc.FindObject(id, true);
                 if (obj?.Attributes != null) objects[id] = obj;
             }
             if (objects.Count == 0) return 0;
 
-            var neighbours = objects.Keys.ToDictionary(k => k, k => new List<Guid>());
+            var edges = new List<(Guid from, Guid to)>();
             foreach (var w in r.Wires)
-                Link(neighbours, Owner(w.From), Owner(w.To));
+                AddEdge(edges, objects, Owner(w.From), Owner(w.To));
 
-            Layout(canvas, doc, objects, column, neighbours, keepAnchor: true, undoName: "Arrange chain");
+            var anchor = r.Selected.FirstOrDefault(objects.ContainsKey);
+            Layout(canvas, doc, objects, edges, anchor, "Arrange chain");
             return objects.Count;
         }
 
@@ -85,113 +77,70 @@ namespace StreamTracer
                     objects[obj.InstanceGuid] = obj;
             if (objects.Count == 0) return 0;
 
-            // Wires between selected objects: source -> target
-            var inputs = objects.Keys.ToDictionary(k => k, k => new List<Guid>());
-            var neighbours = objects.Keys.ToDictionary(k => k, k => new List<Guid>());
+            var edges = new List<(Guid from, Guid to)>();
             foreach (var obj in objects.Values)
-            {
                 foreach (var p in InputParams(obj))
                     foreach (var src in p.Sources)
-                    {
-                        var from = Owner(src);
-                        if (from == null || from == obj.InstanceGuid || !objects.ContainsKey(from.Value)) continue;
-                        inputs[obj.InstanceGuid].Add(from.Value);
-                        Link(neighbours, from, obj.InstanceGuid);
-                    }
-            }
+                        AddEdge(edges, objects, Owner(src), obj.InstanceGuid);
 
-            // Column = longest chain of selected objects that feeds it (sources are column 0).
-            // Grasshopper doesn't allow loops, but stop after N rounds just in case.
-            var column = objects.Keys.ToDictionary(k => k, k => 0);
-            for (int round = 0; round < objects.Count; round++)
-            {
-                bool changed = false;
-                foreach (var id in objects.Keys)
-                    foreach (var from in inputs[id])
-                        if (column[from] + 1 > column[id]) { column[id] = column[from] + 1; changed = true; }
-                if (!changed) break;
-            }
-
-            Layout(canvas, doc, objects, column, neighbours, keepAnchor: false, undoName: "Arrange selection");
+            Layout(canvas, doc, objects, edges, Guid.Empty, "Arrange selection");
             return objects.Count;
         }
 
         // ---------- shared layout ----------
-        // keepAnchor = true: column 0 stays exactly where it is, the others go around it.
-        // keepAnchor = false: everything moves; the result starts at the selection's current left edge.
+        // anchor: this object stays where it is (if it doesn't collide). Empty = the block
+        // starts at the current top-left corner of the objects.
         private static void Layout(GH_Canvas canvas, GH_Document doc,
-            Dictionary<Guid, IGH_DocumentObject> objects, Dictionary<Guid, int> column,
-            Dictionary<Guid, List<Guid>> neighbours, bool keepAnchor, string undoName)
+            Dictionary<Guid, IGH_DocumentObject> objects, List<(Guid from, Guid to)> edges,
+            Guid anchor, string undoName)
         {
-            // 1. Order inside each column: start from today's height on the canvas,
-            //    then nudge each box towards the average height of its neighbours (a few passes),
-            //    so wires cross less.
-            var columns = objects.Keys
-                .GroupBy(id => column[id])
-                .ToDictionary(g => g.Key, g => g.OrderBy(id => CenterY(objects[id])).ToList());
-            var keys = columns.Keys.OrderBy(k => k).ToList();
-
-            var rank = new Dictionary<Guid, float>();
-            foreach (var c in columns.Values) for (int i = 0; i < c.Count; i++) rank[c[i]] = i;
-
-            for (int pass = 0; pass < 4; pass++)
+            var bounds = objects.ToDictionary(o => o.Key, o => o.Value.Attributes.Bounds);
+            var preds = objects.Keys.ToDictionary(k => k, k => new List<Guid>());
+            var succs = objects.Keys.ToDictionary(k => k, k => new List<Guid>());
+            foreach (var (from, to) in edges)
             {
-                var order = pass % 2 == 0 ? keys : Enumerable.Reverse(keys).ToList();
-                foreach (var k in order)
-                {
-                    if (keepAnchor && k == 0) continue; // keep the selection's own order
-                    var list = columns[k];
-                    var score = list.ToDictionary(id => id, id =>
-                    {
-                        var near = neighbours[id].Where(n => column[n] != k).ToList();
-                        return near.Count == 0 ? rank[id] : near.Average(n => rank[n]);
-                    });
-                    columns[k] = list.OrderBy(id => score[id]).ThenBy(id => rank[id]).ToList();
-                    for (int i = 0; i < columns[k].Count; i++) rank[columns[k][i]] = i;
-                }
+                if (!succs[from].Contains(to)) succs[from].Add(to);
+                if (!preds[to].Contains(from)) preds[to].Add(from);
             }
 
-            // 2. Work out where each column goes.
-            var widths = columns.ToDictionary(c => c.Key, c => c.Value.Max(id => objects[id].Attributes.Bounds.Width));
-            int baseKey = keepAnchor ? 0 : keys.First();
-            var anchorBox = keepAnchor && columns.ContainsKey(0)
-                ? Union(columns[0].Select(id => objects[id].Attributes.Bounds))
-                : Union(objects.Values.Select(o => o.Attributes.Bounds));
-            float centerY = anchorBox.Top + anchorBox.Height / 2f;
+            // 1. Split into parts (islands of wired-together objects), ordered by their current height.
+            var parts = Parts(objects.Keys, preds, succs)
+                .OrderBy(p => p.Average(id => CenterY(bounds[id])))
+                .ToList();
 
-            var columnLeft = new Dictionary<int, float> { [baseKey] = anchorBox.Left };
-            if (!widths.ContainsKey(baseKey)) widths[baseKey] = anchorBox.Width;
-            for (int k = baseKey + 1; k <= keys.Last(); k++)
-                columnLeft[k] = columnLeft[k - 1] + Width(widths, k - 1) + GapX;
-            for (int k = baseKey - 1; k >= keys.First(); k--)
-                columnLeft[k] = columnLeft[k + 1] - GapX - Width(widths, k);
-
-            // 3. Work out where every box will go, without moving anything yet.
+            // 2. Lay out each part on its own (local coordinates, top-left at 0,0) and stack them.
             var target = new Dictionary<Guid, RectangleF>();
-            foreach (var k in keys)
+            float top = 0f;
+            foreach (var part in parts)
             {
-                var list = columns[k];
-                float total = list.Sum(id => objects[id].Attributes.Bounds.Height) + GapY * (list.Count - 1);
-                float y = centerY - total / 2f;
-
-                foreach (var id in list)
+                var local = LayoutPart(part, bounds, preds, succs);
+                var box = Union(local.Values);
+                foreach (var pair in local)
                 {
-                    var b = objects[id].Attributes.Bounds;
-                    if (keepAnchor && k == 0)
-                        target[id] = b; // the selection stays where it is...
-                    else
-                    {
-                        // Upstream columns line up on their right edge, the rest on their left edge,
-                        // so the wires between columns are short and even.
-                        float x = k < 0 ? columnLeft[k] + widths[k] - b.Width : columnLeft[k];
-                        target[id] = new RectangleF(x, y, b.Width, b.Height);
-                    }
-                    y += b.Height + GapY;
+                    var t = pair.Value;
+                    target[pair.Key] = new RectangleF(t.X - box.Left, t.Y - box.Top + top, t.Width, t.Height);
                 }
+                top += box.Height + GapPart;
+            }
+
+            // 3. Put the block on the canvas: the anchor stays put, or start at the current top-left.
+            PointF move;
+            if (anchor != Guid.Empty && target.ContainsKey(anchor))
+                move = new PointF(bounds[anchor].Left - target[anchor].Left, bounds[anchor].Top - target[anchor].Top);
+            else
+            {
+                var now = Union(bounds.Values);
+                move = new PointF(now.Left, now.Top);
+            }
+            move = new PointF(Snap(move.X), Snap(move.Y));
+            foreach (var id in target.Keys.ToList())
+            {
+                var t = target[id];
+                target[id] = new RectangleF(t.X + move.X, t.Y + move.Y, t.Width, t.Height);
             }
 
             // 4. Would the new layout land on top of components that are not being arranged?
-            //    Then move the whole block (selection included) to the nearest free spot.
+            //    Then move the whole block (anchor included) to the nearest free spot.
             var others = new List<RectangleF>();
             foreach (var obj in doc.Objects)
                 if (obj is IGH_ActiveObject && obj.Attributes != null && !objects.ContainsKey(obj.InstanceGuid))
@@ -239,8 +188,147 @@ namespace StreamTracer
             }
         }
 
-        // True if the last arrange had to move the whole block to a free spot.
-        public static bool LastShifted { get; private set; }
+        // Lays out one part. Returns where each box goes (any origin; the caller moves it).
+        private static Dictionary<Guid, RectangleF> LayoutPart(List<Guid> part,
+            Dictionary<Guid, RectangleF> bounds, Dictionary<Guid, List<Guid>> preds, Dictionary<Guid, List<Guid>> succs)
+        {
+            // Column = longest chain of inputs before it (inputs with nothing before them = column 0).
+            // Grasshopper doesn't allow loops, but stop after N rounds just in case.
+            var column = part.ToDictionary(k => k, k => 0);
+            for (int round = 0; round < part.Count; round++)
+            {
+                bool changed = false;
+                foreach (var id in part)
+                    foreach (var p in preds[id])
+                        if (column[p] + 1 > column[id]) { column[id] = column[p] + 1; changed = true; }
+                if (!changed) break;
+            }
+
+            // Order inside each column: start from today's height on the canvas, then nudge each box
+            // towards the average rank of its neighbours (a few passes) so wires cross less.
+            var columns = part.GroupBy(id => column[id])
+                .ToDictionary(g => g.Key, g => g.OrderBy(id => CenterY(bounds[id])).ToList());
+            var keys = columns.Keys.OrderBy(k => k).ToList();
+
+            var rank = new Dictionary<Guid, float>();
+            foreach (var c in columns.Values) for (int i = 0; i < c.Count; i++) rank[c[i]] = i;
+
+            for (int pass = 0; pass < 4; pass++)
+            {
+                var order = pass % 2 == 0 ? keys : Enumerable.Reverse(keys).ToList();
+                foreach (var k in order)
+                {
+                    var list = columns[k];
+                    var score = list.ToDictionary(id => id, id =>
+                    {
+                        var near = preds[id].Concat(succs[id]).Where(n => column[n] != k).ToList();
+                        return near.Count == 0 ? rank[id] : near.Average(n => rank[n]);
+                    });
+                    columns[k] = list.OrderBy(id => score[id]).ThenBy(id => rank[id]).ToList();
+                    for (int i = 0; i < columns[k].Count; i++) rank[columns[k][i]] = i;
+                }
+            }
+
+            // Column x positions (every column is as wide as its widest box)
+            var left = new Dictionary<int, float>();
+            float x = 0f;
+            foreach (var k in keys)
+            {
+                left[k] = Snap(x);
+                x += columns[k].Max(id => bounds[id].Width) + GapX;
+            }
+
+            // Heights: follow the inputs, left to right; then line up input-less boxes with what they feed.
+            var centre = new Dictionary<Guid, float>();
+            PlaceColumns(keys, columns, bounds, centre, id => preds[id]);
+            foreach (var k in Enumerable.Reverse(keys))
+            {
+                var list = columns[k];
+                if (list.Any(id => preds[id].Count > 0)) continue; // only columns made of pure inputs
+                PlaceColumn(list, bounds, centre, id => succs[id]);
+            }
+            // The inputs moved, so let the rest follow them once more.
+            PlaceColumns(keys.Where(k => columns[k].Any(id => preds[id].Count > 0)).ToList(), columns, bounds, centre, id => preds[id]);
+
+            var result = new Dictionary<Guid, RectangleF>();
+            foreach (var id in part)
+            {
+                var b = bounds[id];
+                result[id] = new RectangleF(left[column[id]], Snap(centre[id] - b.Height / 2f), b.Width, b.Height);
+            }
+            return result;
+        }
+
+        private static void PlaceColumns(List<int> keys, Dictionary<int, List<Guid>> columns,
+            Dictionary<Guid, RectangleF> bounds, Dictionary<Guid, float> centre, Func<Guid, List<Guid>> follow)
+        {
+            foreach (var k in keys) PlaceColumn(columns[k], bounds, centre, follow);
+        }
+
+        // Places one column top to bottom: each box wants to sit at the average height of the
+        // already-placed boxes it follows; the column is sorted by that wish and boxes never overlap.
+        private static void PlaceColumn(List<Guid> list, Dictionary<Guid, RectangleF> bounds,
+            Dictionary<Guid, float> centre, Func<Guid, List<Guid>> follow)
+        {
+            var wish = new Dictionary<Guid, float?>();
+            foreach (var id in list)
+            {
+                var placed = follow(id).Where(centre.ContainsKey).ToList();
+                wish[id] = placed.Count > 0 ? placed.Average(n => centre[n]) : (float?)null;
+            }
+
+            // Boxes without a wish keep their place in the order, right after the box before them.
+            var order = new List<Guid>();
+            float last = float.NegativeInfinity;
+            var keyed = new List<(Guid id, float key, int i)>();
+            for (int i = 0; i < list.Count; i++)
+            {
+                var w = wish[list[i]];
+                if (w.HasValue) last = w.Value;
+                keyed.Add((list[i], w ?? last, i));
+            }
+            order = keyed.OrderBy(t => t.key).ThenBy(t => t.i).Select(t => t.id).ToList();
+            list.Clear();
+            list.AddRange(order);
+
+            float bottom = float.NegativeInfinity;
+            foreach (var id in list)
+            {
+                float h = bounds[id].Height;
+                float want = wish[id].HasValue
+                    ? wish[id].Value - h / 2f
+                    : (float.IsNegativeInfinity(bottom) ? 0f : bottom + GapY);
+                float y = float.IsNegativeInfinity(bottom) ? want : Math.Max(want, bottom + GapY);
+                y = Snap(y);
+                if (!float.IsNegativeInfinity(bottom) && y < bottom + GapY) y += Grid; // snapping must not overlap
+                centre[id] = y + h / 2f;
+                bottom = y + h;
+            }
+        }
+
+        // Groups objects that are wired together (ignoring wire direction).
+        private static List<List<Guid>> Parts(IEnumerable<Guid> ids,
+            Dictionary<Guid, List<Guid>> preds, Dictionary<Guid, List<Guid>> succs)
+        {
+            var parts = new List<List<Guid>>();
+            var seen = new HashSet<Guid>();
+            foreach (var start in ids)
+            {
+                if (!seen.Add(start)) continue;
+                var part = new List<Guid>();
+                var stack = new Stack<Guid>();
+                stack.Push(start);
+                while (stack.Count > 0)
+                {
+                    var id = stack.Pop();
+                    part.Add(id);
+                    foreach (var n in preds[id].Concat(succs[id]))
+                        if (seen.Add(n)) stack.Push(n);
+                }
+                parts.Add(part);
+            }
+            return parts;
+        }
 
         // Finds how far to move the block so no box overlaps another component.
         // Empty = it already fits where it is.
@@ -260,7 +348,7 @@ namespace StreamTracer
                 return true;
             }
 
-            if (Fits(0, 0)) return PointF.Empty;
+            if (others.Count == 0 || Fits(0, 0)) return PointF.Empty;
             for (float d = Step; d <= Reach; d += Step)   // down, up, further down, further up...
             {
                 if (Fits(0, d)) return new PointF(0, d);
@@ -271,7 +359,7 @@ namespace StreamTracer
 
             // Nothing free nearby: just below everything else on the canvas.
             var all = Union(others);
-            return new PointF(0, all.Bottom + 100f - blockBox.Top);
+            return new PointF(0, Snap(all.Bottom + 100f - blockBox.Top));
         }
 
         // The inputs of a component, or the param itself if it's a loose param (slider, panel...)
@@ -285,21 +373,16 @@ namespace StreamTracer
         // The canvas object that owns a param (the component for a component input/output)
         private static Guid? Owner(IGH_Param p) => p?.Attributes?.GetTopLevel?.DocObject?.InstanceGuid;
 
-        private static void Link(Dictionary<Guid, List<Guid>> neighbours, Guid? a, Guid? b)
+        private static void AddEdge(List<(Guid, Guid)> edges, Dictionary<Guid, IGH_DocumentObject> objects, Guid? from, Guid? to)
         {
-            if (a == null || b == null || a == b) return;
-            if (!neighbours.ContainsKey(a.Value) || !neighbours.ContainsKey(b.Value)) return;
-            neighbours[a.Value].Add(b.Value);
-            neighbours[b.Value].Add(a.Value);
+            if (from == null || to == null || from == to) return;
+            if (!objects.ContainsKey(from.Value) || !objects.ContainsKey(to.Value)) return;
+            edges.Add((from.Value, to.Value));
         }
 
-        private static float Width(Dictionary<int, float> widths, int k) => widths.TryGetValue(k, out var w) ? w : 0f;
+        private static float Snap(float v) => (float)Math.Round(v / Grid) * Grid;
 
-        private static float CenterY(IGH_DocumentObject obj)
-        {
-            var b = obj.Attributes.Bounds;
-            return b.Top + b.Height / 2f;
-        }
+        private static float CenterY(RectangleF b) => b.Top + b.Height / 2f;
 
         private static RectangleF Union(IEnumerable<RectangleF> boxes)
         {

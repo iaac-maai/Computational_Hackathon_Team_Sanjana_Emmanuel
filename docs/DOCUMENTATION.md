@@ -137,11 +137,18 @@ F10 fits the whole chain on screen, with some margin around it. Combined with th
 
 ### 3.6b Arrange chain (F12, Shift+F12, Ctrl+F12)
 
-Three keys tidy components into columns. In all of them upstream goes into columns to the left (one column per step away) and downstream into columns to the right, ordered to reduce wire crossings. Afterwards the arranged objects are selected, so you can drag them somewhere else in one go.
+Three keys tidy components into a clean left-to-right flow:
 
-- **F12: selection + direct neighbours.** The selected component stays where it is. Only the components wired *directly* to it move: one step upstream on the left, one step downstream on the right. This ignores the F7 depth setting, so it never grabs half the file.
+- **Columns:** each box goes in the column after the last thing that feeds it, so inputs (sliders, panels...) are on the far left and results on the right.
+- **Straight wires:** each box sits at the height of what feeds it; boxes with no inputs line up with what they feed. Nothing overlaps.
+- **By parts:** groups of objects that aren't wired to each other get their own band, stacked top to bottom with empty space between them.
+- **Grid:** positions snap to a 10 px grid.
+
+Afterwards the arranged objects are selected, so you can drag them somewhere else in one go.
+
+- **F12: selection + direct neighbours.** The selected component stays where it is. Only it and the components wired *directly* to it are arranged: one step upstream on the left, one step downstream on the right. This ignores the F7 depth setting, so it never grabs half the file.
 - **Shift+F12: the whole chain.** Same as F12 but follows the chain as far as the F7 depth allows (**All** by default, so everything before and after). In a messy file where everything is connected, this can be almost the whole definition.
-- **Ctrl+F12: only the selection.** No tracing. Select just the objects you want to tidy (drag a window around them, or Shift-click) and press Ctrl+F12. Only those move: each goes into a column by how many selected steps feed it (inputs left, results right), starting where the selection already is. Wires to objects outside the selection are ignored. Handy to tidy a messy file part by part.
+- **Ctrl+F12: only the selection.** No tracing. Select just the objects you want to tidy (drag a window around them, or Shift-click) and press Ctrl+F12. Only those move, starting where the selection already is. Wires to objects outside the selection are ignored. Handy to tidy a messy file part by part.
 
 F6 direction applies to F12 and Shift+F12: with *Upstream only* just what comes before is arranged, and nothing downstream moves.
 
